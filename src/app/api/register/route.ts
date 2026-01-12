@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcrypt'
 import { registerSchema } from '@/lib/validations'
+import { ZodError } from 'zod'
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,8 +41,17 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(user, { status: 201 })
   } catch (error) {
+    console.error('Registration error:', error)
+
+    if (error instanceof ZodError) {
+      return NextResponse.json(
+        { error: 'Validation error', details: error.errors },
+        { status: 400 }
+      )
+    }
+
     return NextResponse.json(
-      { error: 'Something went wrong' },
+      { error: 'Something went wrong', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     )
   }
