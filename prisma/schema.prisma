@@ -1,0 +1,141 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String
+  password      String
+  phone         String?
+  role          UserRole       @default(MEMBER)
+  isMember      Boolean        @default(false)
+  memberSince   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  reservations  Reservation[]
+  equipmentRentals EquipmentRental[]
+}
+
+enum UserRole {
+  MEMBER
+  ADMIN
+}
+
+model Court {
+  id            String         @id @default(cuid())
+  name          String
+  description   String?
+  type          CourtType      @default(HARD)
+  isAvailable   Boolean        @default(true)
+  surface       String?
+  lighting      Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  reservations  Reservation[]
+  pricingRules  CourtPricing[]
+}
+
+enum CourtType {
+  HARD
+  CLAY
+  GRASS
+  CARPET
+}
+
+model CourtPricing {
+  id            String         @id @default(cuid())
+  courtId       String
+  court         Court          @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  dayOfWeek     Int            // 0-6 (Sunday-Saturday)
+  timeSlotStart String         // HH:MM format
+  timeSlotEnd   String         // HH:MM format
+  memberPrice   Decimal        @db.Decimal(5, 2)
+  nonMemberPrice Decimal       @db.Decimal(5, 2)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([courtId, dayOfWeek, timeSlotStart])
+}
+
+model Reservation {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courtId       String
+  court         Court          @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  date          DateTime
+  startTime     String         // HH:MM format
+  endTime       String         // HH:MM format
+  status        ReservationStatus @default(CONFIRMED)
+  totalPrice    Decimal        @db.Decimal(6, 2)
+  isMemberPrice Boolean        @default(false)
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  cancelledAt   DateTime?
+  equipmentRentals EquipmentRental[]
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+model Equipment {
+  id            String         @id @default(cuid())
+  name          String
+  description   String?
+  category      EquipmentCategory
+  totalQuantity Int            @default(0)
+  availableQuantity Int        @default(0)
+  memberPrice   Decimal        @db.Decimal(5, 2)
+  nonMemberPrice Decimal       @db.Decimal(5, 2)
+  imageUrl      String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  rentals       EquipmentRental[]
+}
+
+enum EquipmentCategory {
+  BALLS
+  RACKET
+  ACCESSORIES
+}
+
+model EquipmentRental {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  equipmentId   String
+  equipment     Equipment      @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+  reservationId String?
+  reservation   Reservation?   @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  quantity      Int            @default(1)
+  totalPrice    Decimal        @db.Decimal(5, 2)
+  isMemberPrice Boolean        @default(false)
+  status        RentalStatus   @default(ACTIVE)
+  rentedAt      DateTime       @default(now())
+  returnedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+enum RentalStatus {
+  ACTIVE
+  RETURNED
+  LOST
+  DAMAGED
+}
