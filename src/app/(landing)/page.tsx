@@ -64,7 +64,7 @@ export default function Home() {
   return (
     <>
       {/* Hero Section */}
-      <section className="relative h-[95vh] flex items-center justify-center overflow-hidden">
+      <section className="relative h-screen flex items-center justify-center overflow-hidden bg-red-500">
         {/* Background with overlay */}
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=2070')] bg-cover bg-center" />
         <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/70 to-background/90" />
