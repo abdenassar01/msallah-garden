@@ -1,0 +1,711 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { toast } from 'sonner'
+import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, TennisBall, Trophy } from 'lucide-react'
+import { format, addDays, subDays, startOfWeek, isSameDay } from 'date-fns'
+import { fr } from 'date-fns/locale'
+
+interface Court {
+  id: string
+  name: string
+  type: string
+  surface?: string
+  lighting: boolean
+}
+
+interface Equipment {
+  id: string
+  name: string
+  category: string
+  memberPrice: number
+  nonMemberPrice: number
+  availableQuantity: number
+}
+
+interface Coach {
+  id: string
+  name: string
+  price: number
+}
+
+interface ReservationSlot {
+  courtId: string
+  date: string
+  startTime: string
+  endTime: string
+  status: 'AVAILABLE' | 'RESERVED' | 'UNAVAILABLE'
+  reservation?: {
+    id: string
+    user: { name: string }
+  }
+  pricing?: {
+    memberPrice: number | null
+    nonMemberPrice: number | null
+  }
+}
+
+interface ReservationTimelineProps {
+  isMember?: boolean
+  userBalance?: number
+  onReservationCreated?: () => void
+}
+
+const TIME_SLOTS = [
+  { start: '08:00', end: '09:30', label: '8h00-9h30' },
+  { start: '09:30', end: '11:00', label: '9h30-11h00' },
+  { start: '11:00', end: '12:30', label: '11h00-12h30' },
+  { start: '12:30', end: '14:00', label: '12h30-14h00' },
+  { start: '14:00', end: '15:30', label: '14h00-15h30' },
+  { start: '15:30', end: '17:00', label: '15h30-17h00' },
+  { start: '17:00', end: '18:30', label: '17h00-18h30' },
+  { start: '18:30', end: '20:00', label: '18h30-20h00' },
+]
+
+const DAYS_TO_SHOW = 7
+
+export function ReservationTimeline({
+  isMember = false,
+  userBalance = 0,
+  onReservationCreated,
+}: ReservationTimelineProps) {
+  const [courts, setCourts] = useState<Court[]>([])
+  const [selectedCourt, setSelectedCourt] = useState<Court | null>(null)
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
+  const [timelineData, setTimelineData] = useState<Record<string, ReservationSlot>>({})
+  const [isLoading, setIsLoading] = useState(false)
+  const [isCreating, setIsCreating] = useState(false)
+  const [selectedSlot, setSelectedSlot] = useState<ReservationSlot | null>(null)
+  const [notes, setNotes] = useState('')
+
+  // Player names
+  const [playerNames, setPlayerNames] = useState(['', ''])
+  const [playerCount, setPlayerCount] = useState(2)
+
+  // Equipment selection
+  const [availableEquipment, setAvailableEquipment] = useState<Equipment[]>([])
+  const [selectedEquipment, setSelectedEquipment] = useState<Record<string, number>>({})
+
+  // Coach selection
+  const [wantCoach, setWantCoach] = useState(false)
+  const [selectedCoach, setSelectedCoach] = useState<string | null>(null)
+  const [availableCoaches, setAvailableCoaches] = useState<Coach[]>([])
+
+  const weekDates = Array.from({ length: DAYS_TO_SHOW }, (_, i) => addDays(weekStart, i))
+
+  useEffect(() => {
+    fetchCourts()
+  }, [])
+
+  useEffect(() => {
+    if (selectedCourt) {
+      fetchTimelineData()
+    }
+  }, [selectedCourt, weekStart])
+
+  useEffect(() => {
+    fetchEquipment()
+    fetchCoaches()
+  }, [])
+
+  const fetchCourts = async () => {
+    try {
+      const response = await fetch('/api/courts')
+      const data = await response.json()
+      setCourts(data.courts || data)
+      if (!selectedCourt && data.courts?.length > 0) {
+        setSelectedCourt(data.courts[0])
+      }
+    } catch (error) {
+      toast.error('Failed to load courts')
+    }
+  }
+
+  const fetchEquipment = async () => {
+    try {
+      const response = await fetch('/api/equipment')
+      const data = await response.json()
+      setAvailableEquipment(data.equipment || data)
+    } catch (error) {
+      console.error('Failed to load equipment')
+    }
+  }
+
+  const fetchCoaches = async () => {
+    try {
+      const response = await fetch('/api/coaches')
+      const data = await response.json()
+      setAvailableCoaches(data.coaches || [])
+    } catch (error) {
+      // Coaches endpoint might not exist yet
+      setAvailableCoaches([])
+    }
+  }
+
+  const fetchTimelineData = async () => {
+    if (!selectedCourt) return
+
+    setIsLoading(true)
+    try {
+      const dataMap: Record<string, ReservationSlot> = {}
+
+      for (const date of weekDates) {
+        const dateStr = format(date, 'yyyy-MM-dd')
+        for (const slot of TIME_SLOTS) {
+          try {
+            const response = await fetch(
+              `/api/courts/availability?date=${dateStr}&startTime=${slot.start}&endTime=${slot.end}`
+            )
+            const data = await response.json()
+            const courtData = data.availableCourts?.find((c: Court) => c.id === selectedCourt.id)
+
+            dataMap[`${dateStr}-${slot.start}`] = {
+              key: `${dateStr}-${slot.start}`,
+              courtId: selectedCourt.id,
+              date: dateStr,
+              startTime: slot.start,
+              endTime: slot.end,
+              status: courtData ? 'AVAILABLE' : 'RESERVED',
+              pricing: courtData?.pricing,
+            }
+          } catch {
+            dataMap[`${dateStr}-${slot.start}`] = {
+              key: `${dateStr}-${slot.start}`,
+              courtId: selectedCourt.id,
+              date: dateStr,
+              startTime: slot.start,
+              endTime: slot.end,
+              status: 'UNAVAILABLE',
+            }
+          }
+        }
+      }
+
+      setTimelineData(dataMap)
+    } catch (error) {
+      toast.error('Failed to load availability')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handlePreviousWeek = () => {
+    setWeekStart(subDays(weekStart, DAYS_TO_SHOW))
+  }
+
+  const handleNextWeek = () => {
+    const newWeekStart = addDays(weekStart, DAYS_TO_SHOW)
+    setWeekStart(newWeekStart)
+  }
+
+  const handleSlotClick = (slot: ReservationSlot) => {
+    if (slot.status === 'AVAILABLE') {
+      setSelectedSlot(slot)
+      setNotes('')
+      setPlayerNames(['', ''])
+      setPlayerCount(2)
+      setSelectedEquipment({})
+      setWantCoach(false)
+      setSelectedCoach(null)
+    }
+  }
+
+  const handleAddPlayer = () => {
+    if (playerCount < 4) {
+      setPlayerNames([...playerNames, ''])
+      setPlayerCount(playerCount + 1)
+    }
+  }
+
+  const handleRemovePlayer = (index: number) => {
+    if (playerCount > 1) {
+      const newNames = playerNames.filter((_, i) => i !== index)
+      setPlayerNames(newNames)
+      setPlayerCount(playerCount - 1)
+    }
+  }
+
+  const handlePlayerNameChange = (index: number, value: string) => {
+    const newNames = [...playerNames]
+    newNames[index] = value
+    setPlayerNames(newNames)
+  }
+
+  const handleEquipmentChange = (equipmentId: string, quantity: number) => {
+    setSelectedEquipment(prev => ({
+      ...prev,
+      [equipmentId]: quantity > 0 ? quantity : undefined,
+    }))
+  }
+
+  const calculateTotal = () => {
+    let total = 0
+
+    // Court price
+    const courtPrice = isMember
+      ? selectedSlot?.pricing?.memberPrice
+      : selectedSlot?.pricing?.nonMemberPrice
+    if (courtPrice) total += courtPrice
+
+    // Equipment prices
+    Object.entries(selectedEquipment).forEach(([equipmentId, quantity]) => {
+      const equipment = availableEquipment.find(e => e.id === equipmentId)
+      if (equipment && quantity) {
+        const price = isMember ? equipment.memberPrice : equipment.nonMemberPrice
+        total += price * quantity
+      }
+    })
+
+    // Coach price
+    if (wantCoach && selectedCoach) {
+      const coach = availableCoaches.find(c => c.id === selectedCoach)
+      if (coach) total += coach.price
+    }
+
+    return total
+  }
+
+  const handleCreateReservation = async () => {
+    if (!selectedSlot) return
+
+    // Validate player names
+    const validPlayerNames = playerNames.filter(name => name.trim())
+    if (validPlayerNames.length === 0) {
+      toast.error('Veuillez entrer au moins un nom de joueur')
+      return
+    }
+
+    const total = calculateTotal()
+
+    if (userBalance < total) {
+      toast.error(`Solde insuffisant. Requis: ${total.toFixed(2)}, Votre solde: ${userBalance.toFixed(2)}`)
+      return
+    }
+
+    setIsCreating(true)
+    try {
+      const equipmentIds = Object.entries(selectedEquipment)
+        .filter(([_, quantity]) => quantity && quantity > 0)
+        .map(([equipmentId, quantity]) => ({ equipmentId, quantity }))
+
+      const response = await fetch('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courtId: selectedCourt!.id,
+          date: selectedSlot.date,
+          startTime: selectedSlot.startTime,
+          endTime: selectedSlot.endTime,
+          notes: notes || undefined,
+          playerNames: validPlayerNames,
+          equipmentIds: equipmentIds.length > 0 ? equipmentIds : undefined,
+          coachId: wantCoach ? selectedCoach : undefined,
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Failed to create reservation')
+      }
+
+      toast.success('Réservation créée avec succès!')
+      setSelectedSlot(null)
+      setNotes('')
+      setPlayerNames(['', ''])
+      setPlayerCount(2)
+      setSelectedEquipment({})
+      setWantCoach(false)
+      setSelectedCoach(null)
+      fetchTimelineData()
+
+      if (onReservationCreated) {
+        onReservationCreated()
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to create reservation')
+    } finally {
+      setIsCreating(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Navigation Header */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
+            {/* Navigation */}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePreviousWeek}
+                disabled={isLoading}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Précédent
+              </Button>
+              <span className="text-sm font-medium px-4">
+                {format(weekStart, 'dd MMM', { locale: fr })} - {format(addDays(weekStart, DAYS_TO_SHOW - 1), 'dd MMM yyyy', { locale: fr })}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleNextWeek}
+                disabled={isLoading}
+              >
+                Suivant
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+
+            {/* Court Selector */}
+            <div className="flex gap-2">
+              {courts.map((court) => (
+                <Button
+                  key={court.id}
+                  variant={selectedCourt?.id === court.id ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setSelectedCourt(court)}
+                  className={selectedCourt?.id === court.id ? 'bg-green-600 hover:bg-green-700' : ''}
+                >
+                  {court.name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Timeline Table */}
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                {/* Header Row - Dates */}
+                <thead>
+                  <tr className="bg-muted/50">
+                    <th className="p-3 text-left font-medium text-sm border-r w-[140px]">
+                      Heure
+                    </th>
+                    {weekDates.map((date) => {
+                      const dayName = format(date, 'EEE', { locale: fr })
+                      const dayNum = format(date, 'dd')
+                      const isToday = isSameDay(date, new Date())
+
+                      return (
+                        <th
+                          key={date.toISOString()}
+                          className={`p-3 text-center font-medium text-sm border-r last:border-r-0 min-w-[100px] ${
+                            isToday ? 'bg-primary/10' : ''
+                          }`}
+                        >
+                          <div className="flex flex-col items-center">
+                            <span className="text-xs uppercase text-muted-foreground">{dayName}</span>
+                            <span className={`text-lg font-bold ${isToday ? 'text-primary' : ''}`}>
+                              {dayNum}
+                            </span>
+                          </div>
+                        </th>
+                      )
+                    })}
+                  </tr>
+                </thead>
+
+                {/* Time Slots */}
+                <tbody>
+                  {TIME_SLOTS.map((slot, rowIndex) => (
+                    <tr key={`${slot.start}-${slot.end}`} className="border-t">
+                      {/* Time Label */}
+                      <td className="p-2 text-sm font-medium border-r bg-muted/30 text-center">
+                        {slot.label}
+                      </td>
+
+                      {/* Day Cells */}
+                      {weekDates.map((date) => {
+                        const dateStr = format(date, 'yyyy-MM-dd')
+                        const key = `${dateStr}-${slot.start}`
+                        const slotData = timelineData[key]
+
+                        if (!slotData) {
+                          return (
+                            <td
+                              key={date.toISOString()}
+                              className="p-2 border-r last:border-r-0 bg-gray-50"
+                            >
+                              <div className="h-12 bg-gray-200 animate-pulse rounded" />
+                            </td>
+                          )
+                        }
+
+                        const isReserved = slotData.status === 'RESERVED'
+                        const isUnavailable = slotData.status === 'UNAVAILABLE'
+                        const isAvailable = slotData.status === 'AVAILABLE'
+
+                        return (
+                          <td
+                            key={date.toISOString()}
+                            className={`p-2 border-r last:border-r-0 ${
+                              isReserved
+                                ? 'bg-blue-500'
+                                : isUnavailable
+                                ? 'bg-red-100'
+                                : 'bg-white'
+                            } transition-colors`}
+                            onClick={() => isAvailable && handleSlotClick(slotData)}
+                          >
+                            <div className="h-12 flex items-center justify-center">
+                              {isReserved && (
+                                <div className="text-white text-xs font-medium text-center px-1">
+                                  Réservé
+                                </div>
+                              )}
+                              {isUnavailable && (
+                                <div className="w-full h-full border-2 border-dashed border-red-300 rounded"></div>
+                              )}
+                              {isAvailable && (
+                                <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center hover:bg-blue-100 transition-colors cursor-pointer">
+                                  <Plus className="h-5 w-5 text-blue-600" />
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Booking Modal */}
+      {selectedSlot && (
+        <Card className="border-primary">
+          <CardHeader>
+            <CardTitle>Détails de la Réservation</CardTitle>
+            <CardDescription>
+              {selectedCourt?.name} - {format(new Date(selectedSlot.date), 'dd MMM yyyy', { locale: fr })} de {selectedSlot.startTime} à {selectedSlot.endTime}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {/* Player Names */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <User className="h-4 w-4" />
+                <Label className="font-medium">Noms des joueurs</Label>
+              </div>
+              {playerNames.map((name, index) => (
+                <div key={index} className="flex gap-2">
+                  <Input
+                    placeholder={`Joueur ${index + 1}`}
+                    value={name}
+                    onChange={(e) => handlePlayerNameChange(index, e.target.value)}
+                  />
+                  {playerCount > 1 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleRemovePlayer(index)}
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {playerCount < 4 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleAddPlayer}
+                  className="w-full"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Ajouter un joueur
+                </Button>
+              )}
+            </div>
+
+            {/* Equipment Selection */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <TennisBall className="h-4 w-4" />
+                <Label className="font-medium">Équipement supplémentaire</Label>
+              </div>
+              {availableEquipment.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Aucun équipement disponible</p>
+              ) : (
+                <div className="space-y-2">
+                  {availableEquipment.map((equipment) => {
+                    const price = isMember ? equipment.memberPrice : equipment.nonMemberPrice
+                    const quantity = selectedEquipment[equipment.id] || 0
+
+                    return (
+                      <div key={equipment.id} className="flex items-center justify-between p-3 border rounded-lg">
+                        <div>
+                          <p className="font-medium">{equipment.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {price} DT {isMember && '(prix membre)'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => handleEquipmentChange(equipment.id, Math.max(0, quantity - 1))}
+                            disabled={quantity === 0}
+                          >
+                            <Minus className="h-4 w-4" />
+                          </Button>
+                          <span className="w-8 text-center">{quantity}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => handleEquipmentChange(equipment.id, quantity + 1)}
+                            disabled={quantity >= equipment.availableQuantity}
+                          >
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Coach Selection */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-4 w-4" />
+                <Label className="font-medium">Coach privé</Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="coach"
+                  checked={wantCoach}
+                  onCheckedChange={(checked) => {
+                    setWantCoach(checked as boolean)
+                    if (!checked) setSelectedCoach(null)
+                  }}
+                />
+                <Label htmlFor="coach" className="cursor-pointer">
+                  Je veux un coach pour cette séance
+                </Label>
+              </div>
+
+              {wantCoach && (
+                <div className="space-y-2 ml-6">
+                  {availableCoaches.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Aucun coach disponible</p>
+                  ) : (
+                    <>
+                      {availableCoaches.map((coach) => (
+                        <div key={coach.id} className="flex items-center justify-between p-3 border rounded-lg">
+                          <div>
+                            <p className="font-medium">{coach.name}</p>
+                            <p className="text-sm text-muted-foreground">{coach.price} DT</p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant={selectedCoach === coach.id ? 'default' : 'outline'}
+                            size="sm"
+                            onClick={() => setSelectedCoach(coach.id)}
+                          >
+                            {selectedCoach === coach.id ? 'Sélectionné' : 'Sélectionner'}
+                          </Button>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Notes */}
+            <div className="space-y-2">
+              <Label htmlFor="notes">Notes (optionnel)</Label>
+              <textarea
+                id="notes"
+                placeholder="Précisions supplémentaires..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm min-h-[80px]"
+              />
+            </div>
+
+            {/* Total */}
+            <div className="flex items-center justify-between rounded-lg bg-secondary/50 p-4">
+              <div>
+                <p className="text-sm text-muted-foreground">Votre solde</p>
+                <p className="text-2xl font-bold">{userBalance.toFixed(2)} DT</p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm text-muted-foreground">Total à payer</p>
+                <p className="text-2xl font-bold text-primary">{calculateTotal().toFixed(2)} DT</p>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                onClick={() => setSelectedSlot(null)}
+                className="flex-1"
+              >
+                Annuler
+              </Button>
+              <Button
+                onClick={handleCreateReservation}
+                disabled={isCreating || userBalance < calculateTotal()}
+                className="flex-1"
+              >
+                {isCreating ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Réservation...
+                  </>
+                ) : (
+                  'Confirmer la Réservation'
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Legend */}
+      <div className="flex items-center justify-center gap-6 text-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded bg-white border-2 border-gray-200 flex items-center justify-center">
+            <Plus className="h-4 w-4 text-blue-600" />
+          </div>
+          <span>Disponible</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded bg-blue-500"></div>
+          <span>Réservé</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded bg-red-100 border-2 border-dashed border-red-300"></div>
+          <span>Indisponible</span>
+        </div>
+      </div>
+    </div>
+  )
+}

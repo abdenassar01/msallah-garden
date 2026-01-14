@@ -14,7 +14,12 @@ import {
   Package,
   LogOut,
   Shield,
-  Menu
+  Menu,
+  FileText,
+  Trophy,
+  CreditCard,
+  MessageSquare,
+  Settings
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -24,6 +29,11 @@ const navItems = [
   { href: '/admin/reservations', icon: Calendar, label: 'Reservations' },
   { href: '/admin/courts', icon: Circle, label: 'Courts' },
   { href: '/admin/equipment', icon: Package, label: 'Equipment' },
+  { href: '/admin/content', icon: FileText, label: 'Content' },
+  { href: '/admin/sports', icon: Trophy, label: 'Sports' },
+  { href: '/admin/subscriptions', icon: CreditCard, label: 'Subscriptions' },
+  { href: '/admin/feedbacks', icon: MessageSquare, label: 'Feedbacks' },
+  { href: '/admin/settings', icon: Settings, label: 'Settings' },
 ]
 
 export default function AdminLayout({

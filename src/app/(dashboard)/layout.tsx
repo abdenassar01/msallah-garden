@@ -12,7 +12,9 @@ import {
   History,
   LogOut,
   User,
-  Menu
+  Menu,
+  CreditCard,
+  MessageSquare
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -20,6 +22,8 @@ const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/dashboard/reservations', icon: Calendar, label: 'Reservations' },
   { href: '/dashboard/equipment', icon: Package, label: 'Equipment' },
+  { href: '/dashboard/subscriptions', icon: CreditCard, label: 'Subscriptions' },
+  { href: '/dashboard/feedback', icon: MessageSquare, label: 'Feedback' },
   { href: '/dashboard/history', icon: History, label: 'History' },
 ]
 

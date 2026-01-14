@@ -3,7 +3,7 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import { prisma } from './prisma'
 import bcrypt from 'bcrypt'
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const config = {
   providers: [
     CredentialsProvider({
       name: 'credentials',
@@ -62,7 +62,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     signIn: '/login',
   },
   session: {
-    strategy: 'jwt'
+    strategy: 'jwt' as const
   },
   secret: process.env.NEXTAUTH_SECRET
-})
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth(config)
+
+// Helper function for server-side authentication
+export async function getServerSession() {
+  return await auth()
+}
+
+// Export authOptions for use in API routes
+export const authOptions = config

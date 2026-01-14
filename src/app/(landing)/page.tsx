@@ -17,40 +17,90 @@ import {
   Target,
   Zap,
   Heart,
-  Check
+  Check,
+  Loader2,
+  TrendingUp
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+
+interface Testimonial {
+  id: string
+  name: string
+  role: string | null
+  content: string
+  rating: number
+}
+
+interface SiteConfig {
+  contact_phone?: string
+  contact_address?: string
+  contact_hours?: string
+}
 
 export default function Home() {
   const [mounted, setMounted] = useState(false)
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([])
+  const [isLoadingTestimonials, setIsLoadingTestimonials] = useState(true)
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>({})
+  const [stats, setStats] = useState({ courts: 0, members: 0, hours: 0, rating: 0 })
 
-  useState(() => {
+  useEffect(() => {
     setMounted(true)
-  })
+    fetchData()
+  }, [])
 
-  const testimonials = [
-    {
-      id: 1,
-      name: 'Karim Benjelloun',
-      role: 'Member since 2023',
-      content: 'Excellent installation, courts bien entretenus et personnel très professionnel. Je recommande à 100%!',
-      rating: 5
-    },
-    {
-      id: 2,
-      name: 'Sara Alami',
-      role: 'Member since 2024',
-      content: 'Les tarifs membres sont très avantageux. La réservation en ligne est super pratique. Top!',
-      rating: 5
-    },
-    {
-      id: 3,
-      name: 'Youssef Tazi',
-      role: 'Regular Player',
-      content: 'Terrains de qualité professionnelle, ambiance conviviale et coachs compétents. Mon club de référence à Tanger.',
-      rating: 5
+  const fetchData = async () => {
+    try {
+      // Fetch testimonials
+      const testimonialsRes = await fetch('/api/testimonials?limit=3&random=true')
+      if (testimonialsRes.ok) {
+        const data = await testimonialsRes.json()
+        setTestimonials(data.testimonials || [])
+      }
+
+      // Fetch site config
+      const configRes = await fetch('/api/config?keys=contact_phone,contact_address,contact_hours')
+      if (configRes.ok) {
+        const data = await configRes.json()
+        setSiteConfig(data)
+      }
+    } catch (error) {
+      console.error('Error fetching data:', error)
+    } finally {
+      setIsLoadingTestimonials(false)
     }
-  ]
+  }
+
+  // Animated counter effect
+  useEffect(() => {
+    if (!mounted) return
+
+    const targetStats = { courts: 4, members: 500, hours: 12, rating: 4.8 }
+    const duration = 2000
+    const steps = 60
+    const interval = duration / steps
+
+    let step = 0
+    const timer = setInterval(() => {
+      step++
+      const progress = step / steps
+      const easeOut = 1 - Math.pow(1 - progress, 3)
+
+      setStats({
+        courts: Math.round(targetStats.courts * easeOut),
+        members: Math.round(targetStats.members * easeOut),
+        hours: Math.round(targetStats.hours * easeOut * 10) / 10,
+        rating: Math.round(targetStats.rating * easeOut * 10) / 10,
+      })
+
+      if (step >= steps) {
+        clearInterval(timer)
+        setStats(targetStats)
+      }
+    }, interval)
+
+    return () => clearInterval(timer)
+  }, [mounted])
 
   const galleryImages = [
     'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=600',
@@ -64,69 +114,98 @@ export default function Home() {
   return (
     <>
       {/* Hero Section */}
-      <section className="relative h-screen flex items-center justify-center overflow-hidden bg-red-500">
-        {/* Background with overlay */}
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=2070')] bg-cover bg-center" />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/70 to-background/90" />
+      <section className="relative h-screen flex items-center justify-center overflow-hidden">
+        {/* Background with parallax effect */}
+        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=2070')] bg-cover bg-center bg-fixed" />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/50 via-background/70 to-background" />
 
-        {/* Animated floating elements */}
+        {/* Animated floating tennis balls */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-1/4 left-1/4 w-64 h-64 bg-primary/5 rounded-full blur-3xl animate-pulse" />
-          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-primary/5 rounded-full blur-3xl animate-pulse delay-1000" />
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div
+              key={i}
+              className="absolute animate-float"
+              style={{
+                left: `${i * 20}%`,
+                top: `${20 + (i % 3) * 30}%`,
+                animationDelay: `${i * 0.5}s`,
+                animationDuration: `${3 + i * 0.5}s`,
+              }}
+            >
+              <Circle className={`h-8 w-8 md:h-12 md:w-12 text-primary/20 rotate-${i * 72}`} />
+            </div>
+          ))}
+        </div>
+
+        {/* Animated gradient orbs */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute top-1/4 left-1/4 w-64 h-64 md:w-96 md:h-96 bg-primary/10 rounded-full blur-3xl animate-pulse" />
+          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 md:w-[500px] md:h-[500px] bg-primary/10 rounded-full blur-3xl animate-pulse delay-1000" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-primary/5 rounded-full blur-3xl animate-pulse delay-500" />
         </div>
 
         {/* Content */}
         <div className={`relative z-10 container max-w-screen-2xl mx-auto px-4 text-center transition-all duration-1000 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
-          <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/20 rounded-full px-4 py-2 mb-6">
+          <div className="inline-flex items-center gap-2 bg-primary/10 backdrop-blur-sm border border-primary/30 rounded-full px-4 py-2 mb-6 shadow-lg">
             <Star className="h-4 w-4 text-primary fill-primary" />
-            <span className="text-sm font-medium">4.8/5 Google Reviews (128 avis)</span>
+            <span className="text-sm font-medium">{stats.rating}/5 Google Reviews (128 avis)</span>
           </div>
 
-          <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 leading-tight">
-            Vivez le <span className="text-primary">Tennis</span><br />
-            au <span className="text-primary">MSAllah Garden</span>
+          <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 leading-tight drop-shadow-2xl">
+            Vivez le <span className="text-primary drop-shadow-lg">Tennis</span><br />
+            au <span className="text-primary drop-shadow-lg">MSAllah Garden</span>
           </h1>
-          <p className="text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-10 leading-relaxed">
+          <p className="text-xl md:text-2xl text-white/90 max-w-3xl mx-auto mb-10 leading-relaxed drop-shadow-md">
             Découvrez un club de tennis premium à Tanger avec des terrains professionnels,
             des équipements de qualité et une communauté passionnée.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/register">
-              <Button size="lg" className="text-lg px-10 py-6 rounded-full shadow-lg shadow-primary/20 hover:shadow-primary/40 transition-all">
+              <Button size="lg" className="text-lg px-10 py-6 rounded-full shadow-2xl shadow-primary/40 hover:shadow-primary/60 hover:scale-105 transition-all">
                 Réserver un Terrain
               </Button>
             </Link>
             <Link href="#features">
-              <Button size="lg" variant="outline" className="text-lg px-10 py-6 rounded-full backdrop-blur-sm">
+              <Button size="lg" variant="outline" className="text-lg px-10 py-6 rounded-full backdrop-blur-md bg-white/10 border-white/20 text-white hover:bg-white/20 hover:scale-105 transition-all">
                 En Savoir Plus
               </Button>
             </Link>
           </div>
 
-          {/* Stats */}
-          <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto">
-            <div className="text-center">
-              <div className="text-3xl md:text-4xl font-bold text-primary">4+</div>
-              <div className="text-sm text-muted-foreground">Terrains</div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl md:text-4xl font-bold text-primary">500+</div>
-              <div className="text-sm text-muted-foreground">Membres</div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl md:text-4xl font-bold text-primary">12h</div>
-              <div className="text-sm text-muted-foreground">Ouverture/Jour</div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl md:text-4xl font-bold text-primary">4.8</div>
-              <div className="text-sm text-muted-foreground">Note Moyenne</div>
+          {/* Enhanced Animated Stats */}
+          <div className="mt-16 md:mt-20">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 max-w-5xl mx-auto">
+              {[
+                { value: stats.courts, label: 'Terrains', suffix: '+', icon: Circle, color: 'from-blue-500 to-cyan-500' },
+                { value: stats.members, label: 'Membres', suffix: '+', icon: Users, color: 'from-green-500 to-emerald-500' },
+                { value: stats.hours, label: 'Ouverture/Jour', suffix: 'h', icon: Clock, color: 'from-orange-500 to-amber-500' },
+                { value: stats.rating, label: 'Note Moyenne', suffix: '/5', icon: Star, color: 'from-purple-500 to-pink-500' },
+              ].map((stat, i) => (
+                <div
+                  key={i}
+                  className="group relative"
+                >
+                  <div className={`absolute inset-0 bg-gradient-to-br ${stat.color} rounded-2xl blur-xl opacity-20 group-hover:opacity-30 transition-opacity`} />
+                  <div className="relative bg-card/50 backdrop-blur-md rounded-2xl border border-white/10 p-4 md:p-6 transition-all duration-300 group-hover:scale-105 group-hover:bg-card/70">
+                    <div className="flex items-center justify-center gap-2 mb-2">
+                      <stat.icon className={`h-5 w-5 md:h-6 md:w-6 bg-gradient-to-br ${stat.color} bg-clip-text text-transparent`} />
+                    </div>
+                    <div className="text-3xl md:text-5xl font-bold bg-gradient-to-br from-primary to-primary/70 bg-clip-text text-transparent">
+                      {stat.value}{stat.suffix}
+                    </div>
+                    <div className="text-sm md:text-base text-muted-foreground font-medium mt-1">{stat.label}</div>
+                    <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full animate-ping" />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Scroll indicator */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 animate-bounce">
-          <ChevronRight className="h-8 w-8 rotate-90 text-muted-foreground" />
+        {/* Enhanced scroll indicator */}
+        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 animate-bounce">
+          <span className="text-xs text-muted-foreground">Défiler</span>
+          <ChevronRight className="h-8 w-8 rotate-90 text-primary" />
         </div>
       </section>
 
@@ -136,15 +215,15 @@ export default function Home() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
             <div className="flex items-center justify-center gap-3">
               <MapPin className="h-5 w-5" />
-              <span className="font-medium">29 Av. Belgique, Tanger</span>
+              <span className="font-medium">{siteConfig.contact_address || '29 Av. Belgique, Tanger'}</span>
             </div>
             <div className="flex items-center justify-center gap-3">
               <Phone className="h-5 w-5" />
-              <span className="font-medium">06 66 27 75 13</span>
+              <span className="font-medium">{siteConfig.contact_phone || '06 66 27 75 13'}</span>
             </div>
             <div className="flex items-center justify-center gap-3">
               <Clock className="h-5 w-5" />
-              <span className="font-medium">8h00 - 22h00, 7j/7</span>
+              <span className="font-medium">{siteConfig.contact_hours || '8h00 - 22h00, 7j/7'}</span>
             </div>
           </div>
         </div>
@@ -455,28 +534,52 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
-            {testimonials.map((testimonial) => (
-              <Card key={testimonial.id} className="relative">
-                <div className="absolute -top-3 left-6">
-                  <div className="bg-primary text-primary-foreground p-2 rounded-full">
-                    <QuoteIcon />
+          {isLoadingTestimonials ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : testimonials.length === 0 ? (
+            <div className="text-center py-12">
+              <p className="text-muted-foreground">Aucun témoignage pour le moment</p>
+              <Link href="/dashboard/feedback">
+                <Button className="mt-4" variant="outline">
+                  Partager votre expérience
+                </Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-3 gap-8">
+              {testimonials.map((testimonial) => (
+                <Card key={testimonial.id} className="relative group hover:border-primary/50 transition-all">
+                  <div className="absolute -top-3 left-6">
+                    <div className="bg-primary text-primary-foreground p-2 rounded-full shadow-lg">
+                      <QuoteIcon />
+                    </div>
                   </div>
-                </div>
-                <CardHeader className="pt-8">
-                  <div className="flex gap-1 mb-2">
-                    {Array.from({ length: testimonial.rating }).map((_, i) => (
-                      <Star key={i} className="h-4 w-4 fill-primary text-primary" />
-                    ))}
-                  </div>
-                  <p className="text-muted-foreground italic">"{testimonial.content}"</p>
-                </CardHeader>
-                <CardContent>
-                  <div className="font-semibold">{testimonial.name}</div>
-                  <div className="text-sm text-muted-foreground">{testimonial.role}</div>
-                </CardContent>
-              </Card>
-            ))}
+                  <CardHeader className="pt-8">
+                    <div className="flex gap-1 mb-2">
+                      {Array.from({ length: testimonial.rating }).map((_, i) => (
+                        <Star key={i} className="h-4 w-4 fill-primary text-primary" />
+                      ))}
+                    </div>
+                    <p className="text-muted-foreground italic">"{testimonial.content}"</p>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="font-semibold">{testimonial.name}</div>
+                    <div className="text-sm text-muted-foreground">{testimonial.role || 'Membre'}</div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          <div className="text-center mt-12">
+            <Link href="/dashboard/feedback">
+              <Button variant="outline" size="lg" className="rounded-full">
+                Partager votre témoignage
+                <ChevronRight className="ml-2 h-4 w-4" />
+              </Button>
+            </Link>
           </div>
         </div>
       </section>

@@ -1,24 +1,356 @@
+'use client'
+
+import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Calendar } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { toast } from 'sonner'
+import { Calendar, Search, Filter, Trash2, XCircle, CheckCircle, Loader2, Eye } from 'lucide-react'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+
+interface Reservation {
+  id: string
+  date: string
+  startTime: string
+  endTime: string
+  status: string
+  totalPrice: number
+  isMemberPrice: boolean
+  notes: string | null
+  cancelledAt: string | null
+  user: {
+    id: string
+    name: string
+    email: string
+    phone: string | null
+  }
+  court: {
+    id: string
+    name: string
+    type: string
+  }
+}
 
 export default function AdminReservationsPage() {
+  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isProcessing, setIsProcessing] = useState<string | null>(null)
+  const [filters, setFilters] = useState({
+    status: '',
+    userId: '',
+    courtId: '',
+    dateFrom: '',
+    dateTo: '',
+  })
+  const [searchQuery, setSearchQuery] = useState('')
+
+  useEffect(() => {
+    fetchReservations()
+  }, [filters])
+
+  const fetchReservations = async () => {
+    setIsLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (filters.status) params.append('status', filters.status)
+      if (filters.userId) params.append('userId', filters.userId)
+      if (filters.courtId) params.append('courtId', filters.courtId)
+      if (filters.dateFrom) params.append('dateFrom', filters.dateFrom)
+      if (filters.dateTo) params.append('dateTo', filters.dateTo)
+      params.append('limit', '100')
+
+      const response = await fetch(`/api/admin/reservations?${params.toString()}`)
+      if (!response.ok) {
+        throw new Error('Failed to fetch reservations')
+      }
+
+      const data = await response.json()
+      setReservations(data.reservations || [])
+    } catch (error) {
+      console.error('Error fetching reservations:', error)
+      toast.error('Failed to load reservations')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleCancelReservation = async (id: string) => {
+    if (!confirm('Are you sure you want to cancel this reservation? The user will be refunded.')) {
+      return
+    }
+
+    setIsProcessing(id)
+    try {
+      const response = await fetch('/api/admin/reservations', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          status: 'CANCELLED',
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to cancel reservation')
+      }
+
+      toast.success('Reservation cancelled and refunded')
+      fetchReservations()
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to cancel reservation')
+    } finally {
+      setIsProcessing(null)
+    }
+  }
+
+  const handleDeleteReservation = async (id: string) => {
+    if (!confirm('Are you sure you want to permanently delete this reservation? The user will be refunded.')) {
+      return
+    }
+
+    setIsProcessing(id)
+    try {
+      const response = await fetch(`/api/admin/reservations/${id}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to delete reservation')
+      }
+
+      toast.success('Reservation deleted successfully')
+      fetchReservations()
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to delete reservation')
+    } finally {
+      setIsProcessing(null)
+    }
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'CONFIRMED':
+        return 'bg-green-100 text-green-700'
+      case 'PENDING':
+        return 'bg-yellow-100 text-yellow-700'
+      case 'CANCELLED':
+        return 'bg-red-100 text-red-700'
+      case 'COMPLETED':
+        return 'bg-blue-100 text-blue-700'
+      default:
+        return 'bg-gray-100 text-gray-700'
+    }
+  }
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case 'CONFIRMED':
+        return 'Confirmé'
+      case 'PENDING':
+        return 'En attente'
+      case 'CANCELLED':
+        return 'Annulé'
+      case 'COMPLETED':
+        return 'Terminé'
+      default:
+        return status
+    }
+  }
+
+  const filteredReservations = reservations.filter((r) => {
+    if (!searchQuery) return true
+    const query = searchQuery.toLowerCase()
+    return (
+      r.user.name.toLowerCase().includes(query) ||
+      r.user.email.toLowerCase().includes(query) ||
+      r.court.name.toLowerCase().includes(query) ||
+      r.id.toLowerCase().includes(query)
+    )
+  })
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Reservation Management</h1>
-        <p className="text-muted-foreground">View and manage all court reservations</p>
+        <h1 className="text-3xl font-bold">Gestion des Réservations</h1>
+        <p className="text-muted-foreground">Visualisez et gérez toutes les réservations</p>
       </div>
 
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Filter className="h-5 w-5 text-primary" />
+            Filtres
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid md:grid-cols-4 gap-4">
+            <div className="space-y-2">
+              <Label>Statut</Label>
+              <select
+                value={filters.status}
+                onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              >
+                <option value="">Tous</option>
+                <option value="CONFIRMED">Confirmé</option>
+                <option value="PENDING">En attente</option>
+                <option value="CANCELLED">Annulé</option>
+                <option value="COMPLETED">Terminé</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label>Date de début</Label>
+              <Input
+                type="date"
+                value={filters.dateFrom}
+                onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Date de fin</Label>
+              <Input
+                type="date"
+                value={filters.dateTo}
+                onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Recherche</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Nom, email, terrain..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Reservations Table */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Calendar className="h-5 w-5 text-primary" />
-            All Reservations
+            Réservations ({filteredReservations.length})
           </CardTitle>
-          <CardDescription>View, modify, or cancel reservations</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">No reservations yet</p>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : filteredReservations.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-8">
+              Aucune réservation trouvée
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Heure</TableHead>
+                    <TableHead>Terrain</TableHead>
+                    <TableHead>Utilisateur</TableHead>
+                    <TableHead>Prix</TableHead>
+                    <TableHead>Statut</TableHead>
+                    <TableHead>Notes</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredReservations.map((reservation) => (
+                    <TableRow key={reservation.id}>
+                      <TableCell>
+                        {new Date(reservation.date).toLocaleDateString('fr-FR')}
+                      </TableCell>
+                      <TableCell>
+                        {reservation.startTime} - {reservation.endTime}
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <p className="font-medium">{reservation.court.name}</p>
+                          <p className="text-xs text-muted-foreground">{reservation.court.type}</p>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <p className="font-medium">{reservation.user.name}</p>
+                          <p className="text-xs text-muted-foreground">{reservation.user.email}</p>
+                          {reservation.user.phone && (
+                            <p className="text-xs text-muted-foreground">{reservation.user.phone}</p>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <p className="font-bold">{Number(reservation.totalPrice).toFixed(2)} DT</p>
+                          {reservation.isMemberPrice && (
+                            <span className="text-xs text-primary">Membre</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className={`rounded-full px-2 py-1 text-xs ${getStatusColor(reservation.status)}`}>
+                          {getStatusLabel(reservation.status)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <p className="max-w-xs truncate text-sm text-muted-foreground">
+                          {reservation.notes || '-'}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          {reservation.status === 'CONFIRMED' && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleCancelReservation(reservation.id)}
+                              disabled={isProcessing === reservation.id}
+                              title="Annuler"
+                            >
+                              {isProcessing === reservation.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <XCircle className="h-4 w-4 text-yellow-600" />
+                              )}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDeleteReservation(reservation.id)}
+                            disabled={isProcessing === reservation.id}
+                            title="Supprimer"
+                          >
+                            {isProcessing === reservation.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4 text-red-600" />
+                            )}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

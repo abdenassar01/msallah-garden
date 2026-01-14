@@ -22,10 +22,15 @@ model User {
   role          UserRole       @default(MEMBER)
   isMember      Boolean        @default(false)
   memberSince   DateTime?
+  balance       Decimal        @default(0) @db.Decimal(10, 2)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   reservations  Reservation[]
   equipmentRentals EquipmentRental[]
+  transactions  BalanceTransaction[]
+  testimonials  Testimonial[]
+  subscriptions UserSubscription[]
+  feedbacks     Feedback[]
 }
 
 enum UserRole {
@@ -41,6 +46,8 @@ model Court {
   isAvailable   Boolean        @default(true)
   surface       String?
   lighting      Boolean        @default(false)
+  sportTypeId   String?
+  sportType     SportType?     @relation(fields: [sportTypeId], references: [id], onDelete: SetNull)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   reservations  Reservation[]
@@ -82,10 +89,13 @@ model Reservation {
   totalPrice    Decimal        @db.Decimal(6, 2)
   isMemberPrice Boolean        @default(false)
   notes         String?
+  playerNames   Json           @default("[]") // Array of player names
+  coachId       String?        // Optional coach
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cancelledAt   DateTime?
   equipmentRentals EquipmentRental[]
+  coach         Coach?         @relation(fields: [coachId], references: [id], onDelete: SetNull)
 }
 
 enum ReservationStatus {
@@ -139,4 +149,182 @@ enum RentalStatus {
   RETURNED
   LOST
   DAMAGED
+}
+
+enum TransactionType {
+  TOP_UP
+  RESERVATION
+  EQUIPMENT_RENTAL
+  REFUND
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+model Testimonial {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  email       String?
+  role        String?  // e.g., "Member since 2023"
+  content     String   @db.Text
+  rating      Int      @default(5) // 1-5
+  isApproved  Boolean  @default(false)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SiteConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g., "contact_phone", "working_hours"
+  value       String   @db.Text
+  type        String   @default("text") // text, json, html
+  updatedAt   DateTime @updatedAt
+}
+
+model BalanceTransaction {
+  id          String              @id @default(cuid())
+  userId      String
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        TransactionType     @default(TOP_UP)
+  amount      Decimal             @db.Decimal(10, 2)
+  status      TransactionStatus   @default(PENDING)
+  proofUrl    String?             // URL to uploaded proof image
+  description String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  processedAt DateTime?
+  processedBy String?             // Admin user ID who approved/rejected
+}
+
+model GalleryImage {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  category    String   // "courts", "equipment", "action", "facility"
+  imagePath   String   // Relative path to stored image
+  order       Int      @default(0)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Sport Type Model - Configurable sports types (Tennis, Paddle, etc.)
+model SportType {
+  id          String   @id @default(cuid())
+  name        String   @unique // e.g., "Tennis", "Paddle", "Squash"
+  nameFr      String   // French name
+  description String?
+  icon        String?  // Icon name or URL
+  isActive    Boolean  @default(true)
+  displayOrder Int     @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  courts      Court[]
+}
+
+// Subscription Plan Model - Monthly subscription plans
+model SubscriptionPlan {
+  id                String              @id @default(cuid())
+  name              String              // e.g., "Bronze", "Silver", "Gold"
+  description       String?
+  price             Decimal             @db.Decimal(10, 2)
+  duration          Int                 @default(30) // Duration in days
+  isActive          Boolean             @default(true)
+  features          Json                // Array of feature strings
+  courtDiscount     Decimal?            @db.Decimal(5, 2) // Discount percentage
+  equipmentDiscount Decimal?            @db.Decimal(5, 2)
+  maxReservations   Int?                // Max reservations per month
+  displayOrder      Int                 @default(0)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  userSubscriptions UserSubscription[]
+}
+
+model UserSubscription {
+  id                String              @id @default(cuid())
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId            String
+  plan              SubscriptionPlan    @relation(fields: [planId], references: [id], onDelete: Restrict)
+  startDate         DateTime
+  endDate           DateTime
+  isActive          Boolean             @default(true)
+  autoRenew         Boolean             @default(false)
+  reservationsUsed  Int                 @default(0)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([userId, planId, startDate])
+}
+
+// Content Page Model - CMS for dynamic content (regulations, stadium info, etc.)
+model ContentPage {
+  id          String   @id @default(cuid())
+  slug        String   @unique // e.g., "regulations", "stadium-info"
+  title       String
+  titleFr     String   // French title
+  content     String   @db.Text
+  contentType String   @default("html") // html, markdown
+  isActive    Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+  updatedBy   String?  // Admin user ID
+}
+
+// Feedback Model - Enhanced feedback system
+model Feedback {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          FeedbackType     @default(GENERAL)
+  subject       String?
+  content       String           @db.Text
+  status        FeedbackStatus   @default(PENDING)
+  priority      FeedbackPriority @default(MEDIUM)
+  adminResponse String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+enum FeedbackType {
+  GENERAL
+  BUG_REPORT
+  FEATURE_REQUEST
+  COMPLAINT
+  COMPLIMENT
+}
+
+enum FeedbackStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum FeedbackPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// Coach Model - Private coaches for reservations
+model Coach {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  price       Decimal      @db.Decimal(10, 2) // Price per session
+  isActive    Boolean      @default(true)
+  phoneNumber String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  reservations Reservation[]
 }
