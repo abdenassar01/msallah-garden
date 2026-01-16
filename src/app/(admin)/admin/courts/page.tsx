@@ -15,16 +15,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { Circle, Plus, Pencil, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Circle, Plus, Pencil, Trash2, Eye, EyeOff, Loader2, Clock } from 'lucide-react'
 
 interface Court {
   id: string
   name: string
+  nameFr: string | null
   description: string | null
   type: 'HARD' | 'CLAY' | 'GRASS' | 'CARPET'
   surface: string | null
   lighting: boolean
   isAvailable: boolean
+  openHourStart: string | null
+  openHourEnd: string | null
   sportTypeId: string | null
   sportType: { id: string; name: string; nameFr: string } | null
   _count: { reservations: number }
@@ -45,11 +48,14 @@ export default function AdminCourtsPage() {
   const [editingCourt, setEditingCourt] = useState<Court | null>(null)
   const [formData, setFormData] = useState({
     name: '',
+    nameFr: '',
     description: '',
     type: 'HARD' as 'HARD' | 'CLAY' | 'GRASS' | 'CARPET',
     surface: '',
     lighting: false,
     isAvailable: true,
+    openHourStart: '',
+    openHourEnd: '',
     sportTypeId: '',
   })
 
@@ -85,11 +91,14 @@ export default function AdminCourtsPage() {
     setEditingCourt(null)
     setFormData({
       name: '',
+      nameFr: '',
       description: '',
       type: 'HARD',
       surface: '',
       lighting: false,
       isAvailable: true,
+      openHourStart: '',
+      openHourEnd: '',
       sportTypeId: '',
     })
     setIsDialogOpen(true)
@@ -99,11 +108,14 @@ export default function AdminCourtsPage() {
     setEditingCourt(court)
     setFormData({
       name: court.name,
+      nameFr: court.nameFr || '',
       description: court.description || '',
       type: court.type,
       surface: court.surface || '',
       lighting: court.lighting,
       isAvailable: court.isAvailable,
+      openHourStart: court.openHourStart || '',
+      openHourEnd: court.openHourEnd || '',
       sportTypeId: court.sportTypeId || '',
     })
     setIsDialogOpen(true)
@@ -123,10 +135,18 @@ export default function AdminCourtsPage() {
 
       const method = editingCourt ? 'PUT' : 'POST'
 
+      const payload = {
+        ...formData,
+        nameFr: formData.nameFr || null,
+        openHourStart: formData.openHourStart || null,
+        openHourEnd: formData.openHourEnd || null,
+        sportTypeId: formData.sportTypeId || null,
+      }
+
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       })
 
       if (!response.ok) {
@@ -196,12 +216,16 @@ export default function AdminCourtsPage() {
     }
   }
 
+  const formatCourtName = (court: Court) => {
+    return court.nameFr || court.name
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Gestion des Terrains</h1>
-          <p className="text-muted-foreground">Manage tennis courts and pricing</p>
+          <p className="text-muted-foreground">Manage tennis courts, hours, and pricing</p>
         </div>
         <Button onClick={handleCreate}>
           <Plus className="h-4 w-4 mr-2" />
@@ -237,7 +261,7 @@ export default function AdminCourtsPage() {
                       <Circle className="h-6 w-6" />
                     </div>
                     <div>
-                      <CardTitle className="text-lg">{court.name}</CardTitle>
+                      <CardTitle className="text-lg">{formatCourtName(court)}</CardTitle>
                       <CardDescription className="text-xs">
                         {court.sportType?.nameFr || 'No sport type'}
                       </CardDescription>
@@ -266,8 +290,8 @@ export default function AdminCourtsPage() {
                       size="sm"
                       variant="ghost"
                       onClick={() => {
-                        if (confirm(`Are you sure you want to delete ${court.name}?`)) {
-                          handleDelete(court.id, court.name)
+                        if (confirm(`Are you sure you want to delete ${formatCourtName(court)}?`)) {
+                          handleDelete(court.id, formatCourtName(court))
                         }
                       }}
                     >
@@ -297,6 +321,12 @@ export default function AdminCourtsPage() {
                     <span className="text-xs text-muted-foreground">💡 Lighted</span>
                   )}
                 </div>
+                {court.openHourStart && court.openHourEnd && (
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock className="h-3 w-3" />
+                    <span>{court.openHourStart} - {court.openHourEnd}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
                     {court._count.reservations} reservation(s)
@@ -318,7 +348,7 @@ export default function AdminCourtsPage() {
       </div>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
               {editingCourt ? 'Edit Court' : 'New Court'}
@@ -330,15 +360,27 @@ export default function AdminCourtsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Court Name *</Label>
-              <Input
-                id="name"
-                placeholder="Court 1"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              />
+          <div className="space-y-4 py-4 max-h-[70vh] overflow-y-auto">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Court Name (English) *</Label>
+                <Input
+                  id="name"
+                  placeholder="Court 1"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="nameFr">Court Name (French)</Label>
+                <Input
+                  id="nameFr"
+                  placeholder="Terrain 1"
+                  value={formData.nameFr}
+                  onChange={(e) => setFormData({ ...formData, nameFr: e.target.value })}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -348,7 +390,7 @@ export default function AdminCourtsPage() {
                 placeholder="Court description..."
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                rows={3}
+                rows={2}
               />
             </div>
 
@@ -394,6 +436,44 @@ export default function AdminCourtsPage() {
                 value={formData.surface}
                 onChange={(e) => setFormData({ ...formData, surface: e.target.value })}
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="openHourStart">
+                  <div className="flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    Opening Time
+                  </div>
+                </Label>
+                <Input
+                  id="openHourStart"
+                  type="time"
+                  value={formData.openHourStart}
+                  onChange={(e) => setFormData({ ...formData, openHourStart: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  When can reservations start?
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="openHourEnd">
+                  <div className="flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    Closing Time
+                  </div>
+                </Label>
+                <Input
+                  id="openHourEnd"
+                  type="time"
+                  value={formData.openHourEnd}
+                  onChange={(e) => setFormData({ ...formData, openHourEnd: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">
+                  When do reservations end?
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center justify-between">

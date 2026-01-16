@@ -3,6 +3,12 @@ import { prisma } from '@/lib/prisma'
 import { courtAvailabilityQuerySchema } from '@/lib/validations'
 import { ZodError } from 'zod'
 
+// Helper function to convert HH:MM to minutes for comparison
+function timeToMinutes(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url)
@@ -24,6 +30,9 @@ export async function GET(req: NextRequest) {
         pricingRules: {
           where: { dayOfWeek },
         },
+        availabilitySlots: {
+          where: { dayOfWeek },
+        },
       },
     })
 
@@ -41,8 +50,38 @@ export async function GET(req: NextRequest) {
     if (validatedQuery.startTime && validatedQuery.endTime) {
       const requestedStart = validatedQuery.startTime
       const requestedEnd = validatedQuery.endTime
+      const requestedStartMinutes = timeToMinutes(requestedStart)
+      const requestedEndMinutes = timeToMinutes(requestedEnd)
 
       availableCourts = courts.filter((court) => {
+        // Check if court is within open hours
+        if (court.openHourStart && court.openHourEnd) {
+          const openStartMinutes = timeToMinutes(court.openHourStart)
+          const openEndMinutes = timeToMinutes(court.openHourEnd)
+
+          // Check if the requested slot is within open hours
+          const isWithinOpenHours =
+            requestedStartMinutes >= openStartMinutes &&
+            requestedEndMinutes <= openEndMinutes
+
+          if (!isWithinOpenHours) {
+            return false // Court is closed during this time
+          }
+        }
+
+        // Check if the time slot is explicitly blocked/allowed in availability slots
+        const matchingSlot = court.availabilitySlots.find((slot) => {
+          const slotStartMinutes = timeToMinutes(slot.timeSlotStart)
+          const slotEndMinutes = timeToMinutes(slot.timeSlotEnd)
+          return requestedStartMinutes >= slotStartMinutes && requestedEndMinutes <= slotEndMinutes
+        })
+
+        // If there's a matching slot and it's marked as unavailable, block it
+        if (matchingSlot && !matchingSlot.isAvailable) {
+          return false
+        }
+
+        // Check for existing reservations
         const courtReservations = existingReservations.filter(
           (r) => r.courtId === court.id
         )
@@ -68,25 +107,33 @@ export async function GET(req: NextRequest) {
       if (validatedQuery.startTime && validatedQuery.endTime) {
         // Find matching pricing rule for the time slot
         const matchingPricing = court.pricingRules.find((rule) => {
+          const ruleStartMinutes = timeToMinutes(rule.timeSlotStart)
+          const ruleEndMinutes = timeToMinutes(rule.timeSlotEnd)
+          const requestedStartMinutes = timeToMinutes(validatedQuery.startTime!)
+          const requestedEndMinutes = timeToMinutes(validatedQuery.endTime!)
+
           return (
-            validatedQuery.startTime! >= rule.timeSlotStart &&
-            validatedQuery.endTime! <= rule.timeSlotEnd
+            requestedStartMinutes >= ruleStartMinutes &&
+            requestedEndMinutes <= ruleEndMinutes
           )
         })
 
         if (matchingPricing) {
-          memberPrice = matchingPricing.memberPrice
-          nonMemberPrice = matchingPricing.nonMemberPrice
+          memberPrice = Number(matchingPricing.memberPrice)
+          nonMemberPrice = Number(matchingPricing.nonMemberPrice)
         }
       }
 
       return {
         id: court.id,
         name: court.name,
+        nameFr: court.nameFr || court.name,
         description: court.description,
         type: court.type,
         surface: court.surface,
         lighting: court.lighting,
+        openHourStart: court.openHourStart,
+        openHourEnd: court.openHourEnd,
         pricing: {
           memberPrice,
           nonMemberPrice,

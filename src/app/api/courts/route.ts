@@ -6,9 +6,6 @@ export async function GET(req: NextRequest) {
     const courts = await prisma.court.findMany({
       where: {
         isAvailable: true,
-        sportType: {
-          isActive: true,
-        },
       },
       include: {
         sportType: {
@@ -17,24 +14,35 @@ export async function GET(req: NextRequest) {
             name: true,
             nameFr: true,
             icon: true,
+            isActive: true,
           },
         },
       },
       orderBy: [
-        { sportType: { displayOrder: 'asc' } },
         { name: 'asc' },
       ],
     })
 
+    // Filter to only include courts with active sport types (if they have a sport type)
+    const filteredCourts = courts.filter(court => {
+      // If no sport type assigned, include the court
+      if (!court.sportTypeId) return true
+      // If sport type is assigned, only include if it's active
+      return court.sportType?.isActive === true
+    })
+
     // Transform the data to match the expected format
-    const transformedCourts = courts.map((court) => ({
+    const transformedCourts = filteredCourts.map((court) => ({
       id: court.id,
       name: court.name,
+      nameFr: court.nameFr || court.name,
       description: court.description,
       type: court.type,
       isAvailable: court.isAvailable,
       surface: court.surface,
       lighting: court.lighting,
+      openHourStart: court.openHourStart,
+      openHourEnd: court.openHourEnd,
       sportTypeId: court.sportTypeId,
       sportType: court.sportType,
     }))

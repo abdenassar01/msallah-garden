@@ -41,17 +41,21 @@ enum UserRole {
 model Court {
   id            String         @id @default(cuid())
   name          String
+  nameFr        String?
   description   String?
   type          CourtType      @default(HARD)
   isAvailable   Boolean        @default(true)
   surface       String?
   lighting      Boolean        @default(false)
+  openHourStart String?        // HH:MM format
+  openHourEnd   String?        // HH:MM format
   sportTypeId   String?
   sportType     SportType?     @relation(fields: [sportTypeId], references: [id], onDelete: SetNull)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   reservations  Reservation[]
   pricingRules  CourtPricing[]
+  availabilitySlots CourtAvailability[]
 }
 
 enum CourtType {
@@ -70,6 +74,20 @@ model CourtPricing {
   timeSlotEnd   String         // HH:MM format
   memberPrice   Decimal        @db.Decimal(5, 2)
   nonMemberPrice Decimal       @db.Decimal(5, 2)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([courtId, dayOfWeek, timeSlotStart])
+}
+
+model CourtAvailability {
+  id            String         @id @default(cuid())
+  courtId       String
+  court         Court          @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  dayOfWeek     Int            // 0-6 (Sunday-Saturday)
+  timeSlotStart String         // HH:MM format
+  timeSlotEnd   String         // HH:MM format
+  isAvailable   Boolean        @default(true)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 

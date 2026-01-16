@@ -19,7 +19,8 @@ import {
   Trophy,
   CreditCard,
   MessageSquare,
-  Settings
+  Settings,
+  Clock,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -28,6 +29,7 @@ const navItems = [
   { href: '/admin/users', icon: Users, label: 'Users' },
   { href: '/admin/reservations', icon: Calendar, label: 'Reservations' },
   { href: '/admin/courts', icon: Circle, label: 'Courts' },
+  { href: '/admin/availability', icon: Clock, label: 'Availability' },
   { href: '/admin/equipment', icon: Package, label: 'Equipment' },
   { href: '/admin/content', icon: FileText, label: 'Content' },
   { href: '/admin/sports', icon: Trophy, label: 'Sports' },
