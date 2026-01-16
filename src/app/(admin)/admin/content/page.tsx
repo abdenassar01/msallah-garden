@@ -123,8 +123,8 @@ export default function AdminContentPage() {
       toast.success(editingPage ? 'Content page updated successfully' : 'Content page created successfully')
       setIsDialogOpen(false)
       fetchContentPages()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to save content page')
+      } catch (error: unknown) {
+        toast.error((error instanceof Error ? error.message : 'Failed to save content page') || 'Failed to save content page')
     } finally {
       setIsSaving(false)
     }

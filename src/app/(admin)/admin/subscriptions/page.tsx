@@ -186,8 +186,9 @@ export default function AdminSubscriptionsPage() {
       toast.success(editingPlan ? 'Plan updated successfully' : 'Plan created successfully')
       setIsDialogOpen(false)
       fetchData()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to save subscription plan')
+    } catch (error: unknown) {
+
+      toast.error((error as Error).message || 'Failed to save subscription plan')
     } finally {
       setIsSaving(false)
     }
