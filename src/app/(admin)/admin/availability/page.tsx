@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { ChevronLeft, ChevronRight, Loader2, Check, X, Copy, Trash2, Circle, Clock } from 'lucide-react'
+import { Loader2, Check, X, Copy, Trash2, Circle } from 'lucide-react'
 import { toast } from 'sonner'
 
 interface Court {
@@ -49,178 +50,159 @@ const SLOT_COLORS = {
   DEFAULT: 'bg-gray-100 text-gray-400 border-gray-300',
 }
 
+// Query keys
+const COURTS_QUERY_KEY = ['courts']
+const AVAILABILITY_QUERY_KEY = (courtId: string) => ['court-availability', courtId]
+
+async function fetchCourts(): Promise<Court[]> {
+  const response = await fetch('/api/courts')
+  if (!response.ok) throw new Error('Failed to fetch courts')
+  return response.json()
+}
+
+async function fetchAvailability(courtId: string): Promise<AvailabilitySlot[]> {
+  const response = await fetch(`/api/admin/courts/availability?courtId=${courtId}`)
+  if (!response.ok) throw new Error('Failed to fetch availability')
+  return response.json()
+}
+
+async function upsertAvailability(payload: {
+  courtId: string
+  dayOfWeek: number
+  timeSlotStart: string
+  timeSlotEnd: string
+  isAvailable: boolean
+}): Promise<AvailabilitySlot> {
+  const response = await fetch('/api/admin/courts/availability', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new Error('Failed to update availability')
+  return response.json()
+}
+
+async function deleteAvailability(slotId: string): Promise<void> {
+  const response = await fetch(`/api/admin/courts/availability?id=${slotId}`, {
+    method: 'DELETE',
+  })
+  if (!response.ok) throw new Error('Failed to reset availability')
+}
+
 export default function AdminAvailabilityPage() {
-  const [courts, setCourts] = useState<Court[]>([])
+  const queryClient = useQueryClient()
   const [selectedCourt, setSelectedCourt] = useState<Court | null>(null)
-  const [availabilitySlots, setAvailabilitySlots] = useState<Record<string, AvailabilitySlot>>({})
-  const [isLoadingCourts, setIsLoadingCourts] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
-  const [selectedDay, setSelectedDay] = useState<number>(1) // Monday default
+  const [selectedDay, setSelectedDay] = useState<number>(1)
 
-  useEffect(() => {
-    fetchCourts()
-  }, [])
+  // Fetch courts
+  const { data: courts = [], isLoading: isLoadingCourts } = useQuery({
+    queryKey: COURTS_QUERY_KEY,
+    queryFn: fetchCourts,
+  })
 
-  useEffect(() => {
-    if (selectedCourt) {
-      fetchAvailability()
-    }
-  }, [selectedCourt, selectedDay])
+  // Fetch availability slots for selected court
+  const { data: availabilitySlotsData = [], isLoading: isLoadingAvailability } = useQuery({
+    queryKey: AVAILABILITY_QUERY_KEY(selectedCourt?.id || ''),
+    queryFn: () => fetchAvailability(selectedCourt!.id),
+    enabled: !!selectedCourt,
+  })
 
-  const fetchCourts = async () => {
-    setIsLoadingCourts(true)
-    try {
-      const response = await fetch('/api/courts')
-      if (!response.ok) throw new Error('Failed to fetch courts')
+  // Transform availability slots into a map for easy lookup
+  const availabilitySlots: Record<string, AvailabilitySlot> = {}
+  availabilitySlotsData.forEach((slot) => {
+    const key = `${slot.dayOfWeek}-${slot.timeSlotStart}`
+    availabilitySlots[key] = slot
+  })
 
-      const data = await response.json()
-      setCourts(data)
-
-      if (data.length > 0 && !selectedCourt) {
-        setSelectedCourt(data[0])
-      }
-    } catch (error) {
-      console.error('Failed to load courts:', error)
-      toast.error('Failed to load courts')
-    } finally {
-      setIsLoadingCourts(false)
-    }
+  // Auto-select first court when courts are loaded
+  if (courts.length > 0 && !selectedCourt && !isLoadingCourts) {
+    setSelectedCourt(courts[0])
   }
 
-  const fetchAvailability = async () => {
-    if (!selectedCourt) return
-
-    setIsLoading(true)
-    try {
-      const response = await fetch(`/api/admin/courts/availability?courtId=${selectedCourt.id}`)
-      if (!response.ok) throw new Error('Failed to fetch availability')
-
-      const data = await response.json()
-
-      const slotsMap: Record<string, AvailabilitySlot> = {}
-      data.forEach((slot: AvailabilitySlot) => {
-        const key = `${slot.dayOfWeek}-${slot.timeSlotStart}`
-        slotsMap[key] = slot
-      })
-
-      setAvailabilitySlots(slotsMap)
-    } catch (error) {
-      console.error('Failed to load availability:', error)
-      toast.error('Failed to load availability')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleToggleSlot = async (dayIndex: number, slot: typeof TIME_SLOTS[0]) => {
-    if (!selectedCourt) return
-
-    const key = `${dayIndex}-${slot.start}`
-    const existingSlot = availabilitySlots[key]
-
-    setIsSaving(true)
-    try {
-      const payload = {
-        courtId: selectedCourt.id,
-        dayOfWeek: dayIndex,
-        timeSlotStart: slot.start,
-        timeSlotEnd: slot.end,
+  // Mutation for toggling slot availability
+  const toggleSlotMutation = useMutation({
+    mutationFn: (payload: {
+      dayIndex: number
+      slot: typeof TIME_SLOTS[0]
+    }) => {
+      const key = `${payload.dayIndex}-${payload.slot.start}`
+      const existingSlot = availabilitySlots[key]
+      return upsertAvailability({
+        courtId: selectedCourt!.id,
+        dayOfWeek: payload.dayIndex,
+        timeSlotStart: payload.slot.start,
+        timeSlotEnd: payload.slot.end,
         isAvailable: existingSlot ? !existingSlot.isAvailable : false,
-      }
-
-      const response = await fetch('/api/admin/courts/availability', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
       })
-
-      if (!response.ok) {
-        throw new Error('Failed to update availability')
-      }
-
-      const data = await response.json()
-      setAvailabilitySlots(prev => ({
-        ...prev,
-        [key]: data,
-      }))
-
+    },
+    onSuccess: (data, variables) => {
+      const key = `${variables.dayIndex}-${variables.slot.start}`
+      queryClient.setQueryData(
+        AVAILABILITY_QUERY_KEY(selectedCourt!.id),
+        (old: AvailabilitySlot[] = []) => {
+          const index = old.findIndex(
+            (s) => s.dayOfWeek === data.dayOfWeek && s.timeSlotStart === data.timeSlotStart
+          )
+          if (index >= 0) {
+            const newSlots = [...old]
+            newSlots[index] = data
+            return newSlots
+          }
+          return [...old, data]
+        }
+      )
       toast.success('Availability updated')
-    } catch (error) {
-      console.error('Failed to update availability:', error)
+    },
+    onError: () => {
       toast.error('Failed to update availability')
-    } finally {
-      setIsSaving(false)
-    }
-  }
+    },
+  })
 
-  const handleCopyToAllDays = async (slot: typeof TIME_SLOTS[0]) => {
-    if (!selectedCourt) return
-
-    setIsSaving(true)
-    try {
+  // Mutation for copying to all days
+  const copyToAllDaysMutation = useMutation({
+    mutationFn: async (slot: typeof TIME_SLOTS[0]) => {
       const sourceSlot = availabilitySlots[`${selectedDay}-${slot.start}`]
       const targetIsAvailable = sourceSlot ? sourceSlot.isAvailable : false
 
-      const promises = DAYS.map(day => {
-        return fetch('/api/admin/courts/availability', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            courtId: selectedCourt.id,
-            dayOfWeek: day.dayIndex,
-            timeSlotStart: slot.start,
-            timeSlotEnd: slot.end,
-            isAvailable: targetIsAvailable,
-          }),
+      const promises = DAYS.map((day) =>
+        upsertAvailability({
+          courtId: selectedCourt!.id,
+          dayOfWeek: day.dayIndex,
+          timeSlotStart: slot.start,
+          timeSlotEnd: slot.end,
+          isAvailable: targetIsAvailable,
         })
-      })
+      )
 
       await Promise.all(promises)
-
-      await fetchAvailability()
-
+      return slot
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: AVAILABILITY_QUERY_KEY(selectedCourt!.id),
+      })
       toast.success('Copied to all days')
-    } catch (error) {
-      console.error('Failed to copy availability:', error)
+    },
+    onError: () => {
       toast.error('Failed to copy availability')
-    } finally {
-      setIsSaving(false)
-    }
-  }
+    },
+  })
 
-  const handleResetSlot = async (dayIndex: number, slot: typeof TIME_SLOTS[0]) => {
-    if (!selectedCourt) return
-
-    const key = `${dayIndex}-${slot.start}`
-    const existingSlot = availabilitySlots[key]
-
-    if (!existingSlot) return
-
-    setIsSaving(true)
-    try {
-      const response = await fetch(`/api/admin/courts/availability?id=${existingSlot.id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to reset availability')
-      }
-
-      setAvailabilitySlots(prev => {
-        const newSlots = { ...prev }
-        delete newSlots[key]
-        return newSlots
-      })
-
+  // Mutation for resetting a slot
+  const resetSlotMutation = useMutation({
+    mutationFn: (payload: { slotId: string; key: string }) =>
+      deleteAvailability(payload.slotId),
+    onSuccess: (_, variables) => {
+      queryClient.setQueryData(
+        AVAILABILITY_QUERY_KEY(selectedCourt!.id),
+        (old: AvailabilitySlot[] = []) => old.filter((s) => s.id !== variables.slotId)
+      )
       toast.success('Slot reset')
-    } catch (error) {
-      console.error('Failed to reset slot:', error)
+    },
+    onError: () => {
       toast.error('Failed to reset slot')
-    } finally {
-      setIsSaving(false)
-    }
-  }
+    },
+  })
 
   const getSlotStatus = (dayIndex: number, slot: typeof TIME_SLOTS[0]) => {
     const key = `${dayIndex}-${slot.start}`
@@ -237,6 +219,11 @@ export default function AdminAvailabilityPage() {
   const getCourtLabel = (court: Court) => {
     return court.nameFr || court.name
   }
+
+  const isMutating =
+    toggleSlotMutation.isPending ||
+    copyToAllDaysMutation.isPending ||
+    resetSlotMutation.isPending
 
   if (isLoadingCourts) {
     return (
@@ -323,13 +310,13 @@ export default function AdminAvailabilityPage() {
           {/* Availability Grid */}
           <Card>
             <CardHeader>
-              <CardTitle>Créneaux Horaires - {DAYS.find(d => d.dayIndex === selectedDay)?.label}</CardTitle>
+              <CardTitle>Créneaux Horaires - {DAYS.find((d) => d.dayIndex === selectedDay)?.label}</CardTitle>
               <CardDescription>
                 Cliquez sur un créneau pour le rendre disponible (vert) ou indisponible (rouge)
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {isLoading ? (
+              {isLoadingAvailability ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                 </div>
@@ -338,12 +325,14 @@ export default function AdminAvailabilityPage() {
                   {TIME_SLOTS.map((slot) => {
                     const status = getSlotStatus(selectedDay, slot)
                     const colorClass = getSlotColor(status)
+                    const key = `${selectedDay}-${slot.start}`
+                    const existingSlot = availabilitySlots[key]
 
                     return (
                       <div key={slot.start} className="relative group">
                         <button
-                          onClick={() => handleToggleSlot(selectedDay, slot)}
-                          disabled={isSaving}
+                          onClick={() => toggleSlotMutation.mutate({ dayIndex: selectedDay, slot })}
+                          disabled={isMutating}
                           className={`w-full p-4 rounded-lg border-2 transition-all ${colorClass} hover:opacity-80 disabled:opacity-50`}
                         >
                           <div className="text-center">
@@ -354,25 +343,24 @@ export default function AdminAvailabilityPage() {
                             <div className="mt-2">
                               {status === 'AVAILABLE' && <Check className="h-5 w-5 mx-auto" />}
                               {status === 'UNAVAILABLE' && <X className="h-5 w-5 mx-auto" />}
-                              {status === 'DEFAULT' && (
-                                <span className="text-xs">Par défaut</span>
-                              )}
+                              {status === 'DEFAULT' && <span className="text-xs">Par défaut</span>}
                             </div>
                           </div>
                         </button>
 
                         {/* Actions overlay */}
                         <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
-                          {status !== 'DEFAULT' && (
+                          {status !== 'DEFAULT' && existingSlot && (
                             <Button
                               size="icon"
                               variant="outline"
                               className="h-6 w-6 bg-background"
                               onClick={(e) => {
                                 e.stopPropagation()
-                                handleResetSlot(selectedDay, slot)
+                                resetSlotMutation.mutate({ slotId: existingSlot.id, key })
                               }}
                               title="Reset to default"
+                              disabled={isMutating}
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -383,9 +371,10 @@ export default function AdminAvailabilityPage() {
                             className="h-6 w-6 bg-background"
                             onClick={(e) => {
                               e.stopPropagation()
-                              handleCopyToAllDays(slot)
+                              copyToAllDaysMutation.mutate(slot)
                             }}
                             title="Copy to all days"
+                            disabled={isMutating}
                           >
                             <Copy className="h-3 w-3" />
                           </Button>
