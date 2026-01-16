@@ -258,7 +258,7 @@ export default function AdminBalancePage() {
                       <div>
                         <p className="font-medium">{request.user.name}</p>
                         <p className="text-xs text-muted-foreground">{request.user.email}</p>
-                        <p className="text-xs text-muted-foreground">Solde: {request.user.balance.toFixed(2)} DT</p>
+                        <p className="text-xs text-muted-foreground">Solde: {request.user.balance.toFixed(2)} DH</p>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -267,7 +267,7 @@ export default function AdminBalancePage() {
                       </span>
                     </TableCell>
                     <TableCell className="font-bold">
-                      {request.amount.toFixed(2)} DT
+                      {request.amount.toFixed(2)} DH
                     </TableCell>
                     <TableCell>
                       {request.proofUrl ? (

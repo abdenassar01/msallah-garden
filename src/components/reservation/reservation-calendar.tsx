@@ -253,7 +253,7 @@ export function ReservationCalendar({
               <div className="rounded-lg bg-primary/10 p-3">
                 <div className="flex items-center gap-2 text-sm font-medium text-primary">
                   <CreditCard className="h-4 w-4" />
-                  Prix Membre: {selectedCourt?.pricing.memberPrice ?? '--'} DT
+                  Prix Membre: {selectedCourt?.pricing.memberPrice ?? '--'} DH
                 </div>
               </div>
             )}
@@ -321,7 +321,7 @@ export function ReservationCalendar({
                       </div>
                       <div className="text-right">
                         <div className="text-lg font-bold">
-                          {price ? `${price} DT` : '--'}
+                          {price ? `${price} DH` : '--'}
                         </div>
                         {isMember && (
                           <div className="text-xs text-primary">Prix Membre</div>
@@ -359,12 +359,12 @@ export function ReservationCalendar({
             <div className="flex items-center justify-between rounded-lg bg-secondary/50 p-4">
               <div>
                 <p className="text-sm text-muted-foreground">Votre solde</p>
-                <p className="text-2xl font-bold">{userBalance.toFixed(2)} DT</p>
+                <p className="text-2xl font-bold">{userBalance.toFixed(2)} DH</p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">Total à payer</p>
                 <p className="text-2xl font-bold text-primary">
-                  {(isMember ? selectedCourt.pricing.memberPrice : selectedCourt.pricing.nonMemberPrice)?.toFixed(2)} DT
+                  {(isMember ? selectedCourt.pricing.memberPrice : selectedCourt.pricing.nonMemberPrice)?.toFixed(2)} DH
                 </p>
               </div>
             </div>
@@ -419,7 +419,7 @@ export function ReservationCalendar({
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-primary">{Number(reservation.totalPrice).toFixed(2)} DT</p>
+                    <p className="font-bold text-primary">{Number(reservation.totalPrice).toFixed(2)} DH</p>
                     <span className="text-xs rounded-full bg-green-100 px-2 py-1 text-green-700">
                       {reservation.status === 'CONFIRMED' ? 'Confirmé' : reservation.status}
                     </span>

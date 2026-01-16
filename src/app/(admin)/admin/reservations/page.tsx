@@ -297,7 +297,7 @@ export default function AdminReservationsPage() {
                       </TableCell>
                       <TableCell>
                         <div>
-                          <p className="font-bold">{Number(reservation.totalPrice).toFixed(2)} DT</p>
+                          <p className="font-bold">{Number(reservation.totalPrice).toFixed(2)} DH</p>
                           {reservation.isMemberPrice && (
                             <span className="text-xs text-primary">Membre</span>
                           )}

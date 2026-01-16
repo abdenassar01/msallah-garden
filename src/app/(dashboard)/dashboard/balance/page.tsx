@@ -97,7 +97,7 @@ export default function UserBalancePage() {
     }
 
     if (amount < 10) {
-      toast.error('Minimum top-up amount is 10 DT')
+      toast.error('Minimum top-up amount is 10 DH')
       return
     }
 
@@ -212,7 +212,7 @@ export default function UserBalancePage() {
             </div>
           ) : (
             <div className="text-5xl font-bold text-primary">
-              {balance.toFixed(2)} DT
+              {balance.toFixed(2)} DH
             </div>
           )}
         </CardContent>
@@ -239,7 +239,7 @@ export default function UserBalancePage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="amount">Montant (DT)</Label>
+              <Label htmlFor="amount">Montant (DH)</Label>
               <Input
                 id="amount"
                 type="number"
@@ -357,7 +357,7 @@ export default function UserBalancePage() {
                         }`}
                       >
                         {transaction.type === 'TOP_UP' || transaction.type === 'REFUND' ? '+' : '-'}
-                        {transaction.amount.toFixed(2)} DT
+                        {transaction.amount.toFixed(2)} DH
                       </p>
                       <span
                         className={`text-xs rounded-full px-2 py-1 ${getStatusColor(transaction.status)}`}
@@ -406,7 +406,7 @@ export default function UserBalancePage() {
                       }
                     >
                       {transaction.type === 'TOP_UP' || transaction.type === 'REFUND' ? '+' : '-'}
-                      {transaction.amount.toFixed(2)} DT
+                      {transaction.amount.toFixed(2)} DH
                     </TableCell>
                     <TableCell>
                       <span className={`rounded-full px-2 py-1 text-xs ${getStatusColor(transaction.status)}`}>

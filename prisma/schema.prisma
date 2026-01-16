@@ -279,6 +279,46 @@ model ContentPage {
   updatedBy   String?  // Admin user ID
 }
 
+// Rule Section Model - Dynamic rules/regulations for the club
+model RuleSection {
+  id          String       @id @default(cuid())
+  title       String
+  titleFr     String
+  content     String       @db.Text // Markdown content for ordered/unordered lists
+  type        RuleType     @default(REGULAR)
+  listType    ListType     @default(ORDERED)
+  iconName    String?      // Lucide icon name (e.g., "Clock", "AlertCircle")
+  iconUrl     String?      // Custom uploaded icon URL
+  displayOrder Int         @default(0)
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+enum RuleType {
+  REGULAR
+  STRICT // Shown in red/destructive color
+}
+
+enum ListType {
+  ORDERED   // 1, 2, 3...
+  UNORDERED // bullets
+}
+
+// Contact Info Model - Manage club contact information
+model ContactInfo {
+  id              String   @id @default(cuid())
+  address         String?  @db.Text
+  phonePrimary    String?
+  phoneSecondary  String?
+  emailPrimary    String?
+  emailSecondary  String?
+  website         String?
+  socialLinks     Json?    // JSON object with social media links
+  workingHours    String?  @db.Text
+  updatedAt       DateTime @updatedAt
+}
+
 // Feedback Model - Enhanced feedback system
 model Feedback {
   id            String           @id @default(cuid())

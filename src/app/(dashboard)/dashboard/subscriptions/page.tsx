@@ -132,7 +132,7 @@ export default function UserSubscriptionsPage() {
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('fr-TN', {
       style: 'currency',
-      currency: 'TND',
+      currency: 'MAD',
     }).format(price)
   }
 
@@ -165,10 +165,8 @@ export default function UserSubscriptionsPage() {
         <h1 className="text-3xl font-bold">Abonnements</h1>
         <p className="text-muted-foreground">Choisissez le plan qui vous convient</p>
       </div>
-
-      {/* Current Subscription */}
       {userSubscription && (
-        <Card className="bg-gradient-to-r from-primary/10 to-primary/5 border-primary/20">
+        <Card className="bg-linear-to-r from-primary/10 to-primary/5 border-primary/20">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CreditCard className="h-5 w-5 text-primary" />
@@ -226,8 +224,6 @@ export default function UserSubscriptionsPage() {
           </CardContent>
         </Card>
       )}
-
-      {/* User Balance */}
       <Card>
         <CardHeader>
           <CardTitle>Votre Solde</CardTitle>
@@ -239,8 +235,6 @@ export default function UserSubscriptionsPage() {
           </p>
         </CardContent>
       </Card>
-
-      {/* Available Plans */}
       <div>
         <h2 className="text-xl font-semibold mb-4">Plans Disponibles</h2>
         <div className="grid gap-6 md:grid-cols-3">
@@ -263,7 +257,7 @@ export default function UserSubscriptionsPage() {
                   </div>
                 )}
 
-                <CardHeader className={`bg-gradient-to-br ${getPlanGradient(index)} text-white rounded-t-lg`}>
+                <CardHeader className={`bg-linear-to-br ${getPlanGradient(index)} text-white rounded-t-lg`}>
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-white flex items-center gap-2">
                       {getPlanIcon(index)}
@@ -291,7 +285,7 @@ export default function UserSubscriptionsPage() {
                     <ul className="space-y-2">
                       {plan.features.map((feature, idx) => (
                         <li key={idx} className="flex items-start gap-2 text-sm">
-                          <CheckCircle className="h-4 w-4 text-green-600 mt-0.5 flex-shrink-0" />
+                          <CheckCircle className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
                           <span>{feature}</span>
                         </li>
                       ))}
@@ -345,7 +339,6 @@ export default function UserSubscriptionsPage() {
           })}
         </div>
       </div>
-
       {plans.length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">

@@ -296,7 +296,7 @@ export default function AdminPricingPage() {
               </div>
               <div className="grid md:grid-cols-2 gap-4 mt-4">
                 <div className="space-y-2">
-                  <Label>Prix Membre (DT)</Label>
+                  <Label>Prix Membre (DH)</Label>
                   <Input
                     type="number"
                     min="0"
@@ -307,7 +307,7 @@ export default function AdminPricingPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Prix Non-Membre (DT)</Label>
+                  <Label>Prix Non-Membre (DH)</Label>
                   <Input
                     type="number"
                     min="0"
@@ -357,8 +357,8 @@ export default function AdminPricingPage() {
                         <TableCell>{rule.court.name}</TableCell>
                         <TableCell>{DAYS_OF_WEEK[rule.dayOfWeek].label}</TableCell>
                         <TableCell>{rule.timeSlotStart} - {rule.timeSlotEnd}</TableCell>
-                        <TableCell className="text-green-600 font-medium">{rule.memberPrice.toFixed(2)} DT</TableCell>
-                        <TableCell className="text-blue-600 font-medium">{rule.nonMemberPrice.toFixed(2)} DT</TableCell>
+                        <TableCell className="text-green-600 font-medium">{rule.memberPrice.toFixed(2)} DH</TableCell>
+                        <TableCell className="text-blue-600 font-medium">{rule.nonMemberPrice.toFixed(2)} DH</TableCell>
                         <TableCell className="text-right">
                           <Button
                             size="sm"
@@ -422,7 +422,7 @@ export default function AdminPricingPage() {
                                 }
                                 className="w-24"
                               />
-                              <span className="text-sm text-muted-foreground">DT</span>
+                              <span className="text-sm text-muted-foreground">DH</span>
                             </div>
                             <div className="flex items-center gap-2">
                               <Input
@@ -439,7 +439,7 @@ export default function AdminPricingPage() {
                                 }
                                 className="w-24"
                               />
-                              <span className="text-sm text-muted-foreground">DT</span>
+                              <span className="text-sm text-muted-foreground">DH</span>
                             </div>
                             <Button
                               size="sm"
@@ -464,11 +464,11 @@ export default function AdminPricingPage() {
                           <div className="flex items-center gap-6">
                             <div>
                               <p className="text-sm text-muted-foreground">Membre</p>
-                              <p className="font-bold text-green-600">{item.memberPrice.toFixed(2)} DT</p>
+                              <p className="font-bold text-green-600">{item.memberPrice.toFixed(2)} DH</p>
                             </div>
                             <div>
                               <p className="text-sm text-muted-foreground">Non-Membre</p>
-                              <p className="font-bold text-blue-600">{item.nonMemberPrice.toFixed(2)} DT</p>
+                              <p className="font-bold text-blue-600">{item.nonMemberPrice.toFixed(2)} DH</p>
                             </div>
                             <Button
                               size="sm"

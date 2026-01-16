@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
     }
 
     const isMember = user.isMember
-    let totalPrice = isMember ? pricingRule.memberPrice : pricingRule.nonMemberPrice
+    let totalPrice = Number(isMember ? pricingRule.memberPrice : pricingRule.nonMemberPrice)
 
     // Calculate equipment prices
     let equipmentTotal = 0
@@ -170,7 +170,7 @@ export async function POST(req: NextRequest) {
         })
 
         if (equipment) {
-          const price = isMember ? equipment.memberPrice : equipment.nonMemberPrice
+          const price = isMember ? Number(equipment.memberPrice) : Number(equipment.nonMemberPrice)
           equipmentTotal += price * item.quantity
         }
       }
@@ -193,7 +193,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    totalPrice = totalPrice + equipmentTotal + coachPrice
+    totalPrice = Number(totalPrice) + equipmentTotal + coachPrice
 
     // Check if user has sufficient balance
     if (user.balance.lt(totalPrice)) {
@@ -239,7 +239,7 @@ export async function POST(req: NextRequest) {
               equipmentId: item.equipmentId,
               reservationId: reservation.id,
               quantity: item.quantity,
-              totalPrice: isMember ? (await prisma.equipment.findUnique({ where: { id: item.equipmentId } }))!.memberPrice * item.quantity : (await prisma.equipment.findUnique({ where: { id: item.equipmentId } }))!.nonMemberPrice * item.quantity,
+              totalPrice: isMember ? Number((await prisma.equipment.findUnique({ where: { id: item.equipmentId } }))!.memberPrice) * item.quantity : Number((await prisma.equipment.findUnique({ where: { id: item.equipmentId } }))!.nonMemberPrice) * item.quantity,
               isMemberPrice: isMember,
               status: 'ACTIVE',
             },

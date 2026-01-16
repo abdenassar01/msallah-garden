@@ -156,3 +156,28 @@ export const feedbackSchema = z.object({
   content: z.string().min(10, 'Content must be at least 10 characters').max(2000, 'Content must be less than 2000 characters'),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).default('MEDIUM'),
 })
+
+// Rule section schema
+export const ruleSectionSchema = z.object({
+  title: z.string().min(2, 'Title must be at least 2 characters'),
+  titleFr: z.string().min(2, 'French title must be at least 2 characters'),
+  content: z.string().min(1, 'Content is required'),
+  type: z.enum(['REGULAR', 'STRICT']).default('REGULAR'),
+  listType: z.enum(['ORDERED', 'UNORDERED']).default('ORDERED'),
+  iconName: z.string().optional(),
+  iconUrl: z.string().optional(),
+  displayOrder: z.number().default(0),
+  isActive: z.boolean().default(true),
+})
+
+// Contact info schema
+export const contactInfoSchema = z.object({
+  address: z.string().optional(),
+  phonePrimary: z.string().optional(),
+  phoneSecondary: z.string().optional(),
+  emailPrimary: z.string().email('Invalid email address').optional().or(z.literal('')),
+  emailSecondary: z.string().email('Invalid email address').optional().or(z.literal('')),
+  website: z.string().url('Invalid website URL').optional().or(z.literal('')),
+  socialLinks: z.record(z.string(), z.string()).optional(),
+  workingHours: z.string().optional(),
+})

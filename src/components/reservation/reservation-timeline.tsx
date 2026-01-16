@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, TennisBall, Trophy } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy } from 'lucide-react'
 import { format, addDays, subDays, startOfWeek, isSameDay } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
@@ -165,7 +165,6 @@ export function ReservationTimeline({
             const courtData = data.availableCourts?.find((c: Court) => c.id === selectedCourt.id)
 
             dataMap[`${dateStr}-${slot.start}`] = {
-              key: `${dateStr}-${slot.start}`,
               courtId: selectedCourt.id,
               date: dateStr,
               startTime: slot.start,
@@ -175,7 +174,6 @@ export function ReservationTimeline({
             }
           } catch {
             dataMap[`${dateStr}-${slot.start}`] = {
-              key: `${dateStr}-${slot.start}`,
               courtId: selectedCourt.id,
               date: dateStr,
               startTime: slot.start,
@@ -237,10 +235,15 @@ export function ReservationTimeline({
   }
 
   const handleEquipmentChange = (equipmentId: string, quantity: number) => {
-    setSelectedEquipment(prev => ({
-      ...prev,
-      [equipmentId]: quantity > 0 ? quantity : undefined,
-    }))
+    setSelectedEquipment(prev => {
+      const newState = { ...prev }
+      if (quantity > 0) {
+        newState[equipmentId] = quantity
+      } else {
+        delete newState[equipmentId]
+      }
+      return newState
+    })
   }
 
   const calculateTotal = () => {
@@ -542,7 +545,7 @@ export function ReservationTimeline({
             {/* Equipment Selection */}
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <TennisBall className="h-4 w-4" />
+                <Trophy className="h-4 w-4" />
                 <Label className="font-medium">Équipement supplémentaire</Label>
               </div>
               {availableEquipment.length === 0 ? (
@@ -558,7 +561,7 @@ export function ReservationTimeline({
                         <div>
                           <p className="font-medium">{equipment.name}</p>
                           <p className="text-sm text-muted-foreground">
-                            {price} DT {isMember && '(prix membre)'}
+                            {price} DH {isMember && '(prix membre)'}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -599,8 +602,8 @@ export function ReservationTimeline({
                 <Checkbox
                   id="coach"
                   checked={wantCoach}
-                  onCheckedChange={(checked) => {
-                    setWantCoach(checked as boolean)
+                  onCheckedChange={(checked: boolean) => {
+                    setWantCoach(checked)
                     if (!checked) setSelectedCoach(null)
                   }}
                 />
@@ -619,7 +622,7 @@ export function ReservationTimeline({
                         <div key={coach.id} className="flex items-center justify-between p-3 border rounded-lg">
                           <div>
                             <p className="font-medium">{coach.name}</p>
-                            <p className="text-sm text-muted-foreground">{coach.price} DT</p>
+                            <p className="text-sm text-muted-foreground">{coach.price} DH</p>
                           </div>
                           <Button
                             type="button"
@@ -653,11 +656,11 @@ export function ReservationTimeline({
             <div className="flex items-center justify-between rounded-lg bg-secondary/50 p-4">
               <div>
                 <p className="text-sm text-muted-foreground">Votre solde</p>
-                <p className="text-2xl font-bold">{userBalance.toFixed(2)} DT</p>
+                <p className="text-2xl font-bold">{userBalance.toFixed(2)} DH</p>
               </div>
               <div className="text-right">
                 <p className="text-sm text-muted-foreground">Total à payer</p>
-                <p className="text-2xl font-bold text-primary">{calculateTotal().toFixed(2)} DT</p>
+                <p className="text-2xl font-bold text-primary">{calculateTotal().toFixed(2)} DH</p>
               </div>
             </div>
 

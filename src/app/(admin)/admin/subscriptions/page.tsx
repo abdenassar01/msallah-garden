@@ -214,7 +214,7 @@ export default function AdminSubscriptionsPage() {
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('fr-TN', {
       style: 'currency',
-      currency: 'TND',
+      currency: 'MAD',
     }).format(price)
   }
 
@@ -422,7 +422,7 @@ export default function AdminSubscriptionsPage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="price">Prix (TND) *</Label>
+                <Label htmlFor="price">Prix (DH) *</Label>
                 <Input
                   id="price"
                   type="number"
