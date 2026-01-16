@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
 import { Star, Send, Loader2, MessageSquare, AlertCircle, Clock, CheckCircle2, History } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface Feedback {
   id: string
@@ -22,7 +24,46 @@ interface Feedback {
   createdAt: string
 }
 
+interface TestimonialData {
+  name: string
+  email?: string
+  role?: string
+  content: string
+  rating: number
+}
+
+interface FeedbackData {
+  type: string
+  subject: string
+  content: string
+  priority: string
+}
+
+// Query keys factory
+const feedbackKeys = {
+  all: ['feedback'] as const,
+  lists: () => [...feedbackKeys.all, 'list'] as const,
+}
+
+const testimonialKeys = {
+  all: ['testimonials'] as const,
+}
+
+// API functions
+async function fetchFeedbacks(): Promise<Feedback[]> {
+  return api.get<Feedback[]>('/api/feedback')
+}
+
+async function submitTestimonial(data: TestimonialData): Promise<void> {
+  return api.post('/api/testimonials', data)
+}
+
+async function submitFeedback(data: FeedbackData): Promise<void> {
+  return api.post('/api/feedback', data)
+}
+
 export default function FeedbackPage() {
+  const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<'testimonial' | 'feedback' | 'history'>('testimonial')
 
   // Testimonial form
@@ -39,26 +80,49 @@ export default function FeedbackPage() {
   const [feedbackContent, setFeedbackContent] = useState('')
   const [feedbackPriority, setFeedbackPriority] = useState('MEDIUM')
 
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [pastFeedbacks, setPastFeedbacks] = useState<Feedback[]>([])
+  // Fetch feedbacks with React Query (only when history tab is active)
+  const { data: pastFeedbacks = [], isLoading: isLoadingFeedbacks } = useQuery({
+    queryKey: feedbackKeys.lists(),
+    queryFn: fetchFeedbacks,
+    enabled: activeTab === 'history',
+  })
 
-  useEffect(() => {
-    if (activeTab === 'history') {
-      fetchPastFeedbacks()
-    }
-  }, [activeTab])
+  // Submit testimonial mutation
+  const testimonialMutation = useMutation({
+    mutationFn: submitTestimonial,
+    onSuccess: () => {
+      toast.success('Merci pour votre témoignage ! Il sera visible après approbation.')
+      // Reset form
+      setName('')
+      setEmail('')
+      setRole('')
+      setContent('')
+      setRating(5)
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Erreur lors de la soumission')
+    },
+  })
 
-  const fetchPastFeedbacks = async () => {
-    try {
-      const response = await fetch('/api/feedback')
-      const data = await response.json()
-      setPastFeedbacks(data)
-    } catch (error) {
-      toast.error('Failed to load feedback history')
-    }
-  }
+  // Submit feedback mutation
+  const feedbackMutation = useMutation({
+    mutationFn: submitFeedback,
+    onSuccess: () => {
+      toast.success('Merci pour votre feedback ! Nous vous répondrons bientôt.')
+      // Reset form
+      setFeedbackType('GENERAL')
+      setFeedbackSubject('')
+      setFeedbackContent('')
+      setFeedbackPriority('MEDIUM')
+      // Invalidate feedbacks query to refresh history
+      queryClient.invalidateQueries({ queryKey: feedbackKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Erreur lors de la soumission')
+    },
+  })
 
-  const handleTestimonialSubmit = async () => {
+  const handleTestimonialSubmit = () => {
     if (!name || !content) {
       toast.error('Veuillez remplir tous les champs obligatoires')
       return
@@ -74,41 +138,16 @@ export default function FeedbackPage() {
       return
     }
 
-    setIsSubmitting(true)
-    try {
-      const response = await fetch('/api/testimonials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          email: email || undefined,
-          role: role || undefined,
-          content,
-          rating,
-        }),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to submit testimonial')
-      }
-
-      toast.success('Merci pour votre témoignage ! Il sera visible après approbation.')
-
-      // Reset form
-      setName('')
-      setEmail('')
-      setRole('')
-      setContent('')
-      setRating(5)
-    } catch (error: any) {
-      toast.error(error.message || 'Erreur lors de la soumission')
-    } finally {
-      setIsSubmitting(false)
-    }
+    testimonialMutation.mutate({
+      name,
+      email: email || undefined,
+      role: role || undefined,
+      content,
+      rating,
+    })
   }
 
-  const handleFeedbackSubmit = async () => {
+  const handleFeedbackSubmit = () => {
     if (!feedbackSubject || !feedbackContent) {
       toast.error('Veuillez remplir tous les champs obligatoires')
       return
@@ -124,36 +163,12 @@ export default function FeedbackPage() {
       return
     }
 
-    setIsSubmitting(true)
-    try {
-      const response = await fetch('/api/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: feedbackType,
-          subject: feedbackSubject,
-          content: feedbackContent,
-          priority: feedbackPriority,
-        }),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to submit feedback')
-      }
-
-      toast.success('Merci pour votre feedback ! Nous vous répondrons bientôt.')
-
-      // Reset form
-      setFeedbackType('GENERAL')
-      setFeedbackSubject('')
-      setFeedbackContent('')
-      setFeedbackPriority('MEDIUM')
-    } catch (error: any) {
-      toast.error(error.message || 'Erreur lors de la soumission')
-    } finally {
-      setIsSubmitting(false)
-    }
+    feedbackMutation.mutate({
+      type: feedbackType,
+      subject: feedbackSubject,
+      content: feedbackContent,
+      priority: feedbackPriority,
+    })
   }
 
   const getFeedbackTypeIcon = (type: string) => {
@@ -186,6 +201,8 @@ export default function FeedbackPage() {
       </span>
     )
   }
+
+  const isSubmitting = testimonialMutation.isPending || feedbackMutation.isPending
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -465,7 +482,11 @@ export default function FeedbackPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {pastFeedbacks.length === 0 ? (
+              {isLoadingFeedbacks ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : pastFeedbacks.length === 0 ? (
                 <div className="text-center py-8">
                   <MessageSquare className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
                   <p className="text-muted-foreground">Aucun feedback envoyé pour le moment</p>

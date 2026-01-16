@@ -22,6 +22,8 @@ import {
   TrendingUp
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '@/lib/api'
 
 interface Testimonial {
   id: string
@@ -37,39 +39,46 @@ interface SiteConfig {
   contact_hours?: string
 }
 
+// Query keys factory
+const testimonialsKeys = {
+  all: ['testimonials'] as const,
+  lists: (params?: { limit?: number; random?: boolean }) => [...testimonialsKeys.all, 'list', params] as const,
+}
+
+const configKeys = {
+  all: ['config'] as const,
+  detail: (keys?: string) => [...configKeys.all, keys] as const,
+}
+
+// API functions
+async function fetchTestimonials(): Promise<{ testimonials: Testimonial[] }> {
+  return api.get<{ testimonials: Testimonial[] }>('/api/testimonials?limit=3&random=true')
+}
+
+async function fetchSiteConfig(keys?: string): Promise<SiteConfig> {
+  return api.get<SiteConfig>(keys ? `/api/config?keys=${keys}` : '/api/config')
+}
+
 export default function Home() {
   const [mounted, setMounted] = useState(false)
-  const [testimonials, setTestimonials] = useState<Testimonial[]>([])
-  const [isLoadingTestimonials, setIsLoadingTestimonials] = useState(true)
-  const [siteConfig, setSiteConfig] = useState<SiteConfig>({})
-  const [stats, setStats] = useState({ courts: 0, members: 0, hours: 0, rating: 0 })
+
+  // Fetch testimonials with React Query
+  const { data: testimonialsData, isLoading: isLoadingTestimonials } = useQuery({
+    queryKey: ['testimonials', { limit: 3, random: true }],
+    queryFn: fetchTestimonials,
+  })
+
+  // Fetch site config with React Query
+  const { data: siteConfig = {} } = useQuery({
+    queryKey: configKeys.detail('contact_phone,contact_address,contact_hours'),
+    queryFn: () => fetchSiteConfig('contact_phone,contact_address,contact_hours'),
+  })
+
+  const testimonials = testimonialsData?.testimonials || []
 
   useEffect(() => {
     setMounted(true)
-    fetchData()
   }, [])
-
-  const fetchData = async () => {
-    try {
-      // Fetch testimonials
-      const testimonialsRes = await fetch('/api/testimonials?limit=3&random=true')
-      if (testimonialsRes.ok) {
-        const data = await testimonialsRes.json()
-        setTestimonials(data.testimonials || [])
-      }
-
-      // Fetch site config
-      const configRes = await fetch('/api/config?keys=contact_phone,contact_address,contact_hours')
-      if (configRes.ok) {
-        const data = await configRes.json()
-        setSiteConfig(data)
-      }
-    } catch (error) {
-      console.error('Error fetching data:', error)
-    } finally {
-      setIsLoadingTestimonials(false)
-    }
-  }
 
   // Animated counter effect
   useEffect(() => {
@@ -101,6 +110,8 @@ export default function Home() {
 
     return () => clearInterval(timer)
   }, [mounted])
+
+  const [stats, setStats] = useState({ courts: 0, members: 0, hours: 0, rating: 0 })
 
   const galleryImages = [
     'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=600',

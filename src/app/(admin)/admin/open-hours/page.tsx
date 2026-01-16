@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { Clock, Save, Loader2 } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface DaySchedule {
   isOpen: boolean
@@ -24,6 +26,12 @@ interface OpenHours {
   sunday: DaySchedule
 }
 
+interface ConfigItem {
+  key: string
+  value: string
+  type: string
+}
+
 const DAYS = [
   { key: 'monday', label: 'Lundi', labelEn: 'Monday' },
   { key: 'tuesday', label: 'Mardi', labelEn: 'Tuesday' },
@@ -34,7 +42,31 @@ const DAYS = [
   { key: 'sunday', label: 'Dimanche', labelEn: 'Sunday' },
 ]
 
+// Query keys factory
+const configKeys = {
+  all: ['admin', 'config'] as const,
+  lists: () => [...configKeys.all, 'list'] as const,
+}
+
+// API functions
+async function fetchConfigs(): Promise<ConfigItem[]> {
+  return api.get<ConfigItem[]>('/api/admin/config')
+}
+
+async function updateOpenHours(openHours: OpenHours): Promise<void> {
+  return api.post('/api/admin/config', {
+    configs: [
+      {
+        key: 'open_hours',
+        value: JSON.stringify(openHours),
+        type: 'json',
+      },
+    ],
+  })
+}
+
 export default function AdminOpenHoursPage() {
+  const queryClient = useQueryClient()
   const [openHours, setOpenHours] = useState<OpenHours>({
     monday: { isOpen: true, openTime: '08:00', closeTime: '20:00' },
     tuesday: { isOpen: true, openTime: '08:00', closeTime: '20:00' },
@@ -44,58 +76,45 @@ export default function AdminOpenHoursPage() {
     saturday: { isOpen: true, openTime: '08:00', closeTime: '20:00' },
     sunday: { isOpen: true, openTime: '08:00', closeTime: '20:00' },
   })
-  const [isLoading, setIsLoading] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
 
+  // Fetch configs with React Query
+  const { data: configs = [], isLoading } = useQuery({
+    queryKey: configKeys.lists(),
+    queryFn: fetchConfigs,
+  })
+
+  // Update local state when configs are loaded
   useEffect(() => {
-    fetchOpenHours()
-  }, [])
-
-  const fetchOpenHours = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch('/api/admin/config')
-      const data = await response.json()
-
-      // Find open hours config
-      const hoursConfig = data.find((c: any) => c.key === 'open_hours')
+    if (configs.length > 0) {
+      const hoursConfig = configs.find((c: ConfigItem) => c.key === 'open_hours')
       if (hoursConfig) {
-        setOpenHours(JSON.parse(hoursConfig.value))
+        try {
+          const parsedHours = JSON.parse(hoursConfig.value)
+          // Only update if different to avoid infinite loop
+          if (JSON.stringify(parsedHours) !== JSON.stringify(openHours)) {
+            setOpenHours(parsedHours)
+          }
+        } catch (error) {
+          console.error('Failed to parse open hours config:', error)
+        }
       }
-    } catch (error) {
-      console.error('Failed to load open hours:', error)
-    } finally {
-      setIsLoading(false)
     }
-  }
+  }, [configs])
 
-  const handleSave = async () => {
-    setIsSaving(true)
-    try {
-      const response = await fetch('/api/admin/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          configs: [
-            {
-              key: 'open_hours',
-              value: JSON.stringify(openHours),
-              type: 'json',
-            },
-          ],
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to save open hours')
-      }
-
+  // Save mutation
+  const saveMutation = useMutation({
+    mutationFn: updateOpenHours,
+    onSuccess: () => {
       toast.success('Heures d\'ouverture enregistrées avec succès')
-    } catch (error) {
-      toast.error('Erreur lors de l\'enregistrement')
-    } finally {
-      setIsSaving(false)
-    }
+      queryClient.invalidateQueries({ queryKey: configKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Erreur lors de l\'enregistrement')
+    },
+  })
+
+  const handleSave = () => {
+    saveMutation.mutate(openHours)
   }
 
   const handleDayChange = (day: keyof OpenHours, field: keyof DaySchedule, value: boolean | string) => {
@@ -129,8 +148,8 @@ export default function AdminOpenHoursPage() {
           <h1 className="text-3xl font-bold">Heures d'Ouverture</h1>
           <p className="text-muted-foreground">Configurez les heures d'ouverture du club</p>
         </div>
-        <Button onClick={handleSave} disabled={isSaving}>
-          {isSaving ? (
+        <Button onClick={handleSave} disabled={saveMutation.isPending}>
+          {saveMutation.isPending ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Enregistrement...

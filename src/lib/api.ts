@@ -15,7 +15,7 @@ interface RequestConfig {
   method?: HttpMethod
   body?: any
   headers?: Record<string, string>
-  params?: Record<string, string | number>
+  params?: Record<string, string | number | boolean>
 }
 
 // Using fetch as the implementation (can be switched to axios later)

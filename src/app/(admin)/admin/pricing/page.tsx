@@ -1,12 +1,13 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
-import { DollarSign, Trash2, Copy, Loader2, Plus, ChevronDown, ChevronUp } from 'lucide-react'
+import { DollarSign, Trash2, Copy, Loader2, Plus } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -15,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { api } from '@/lib/api'
 
 interface Court {
   id: string
@@ -42,6 +44,14 @@ interface Equipment {
   nonMemberPrice: number
 }
 
+interface PricingData {
+  pricing: CourtPricing[]
+}
+
+interface EquipmentData {
+  equipment: Equipment[]
+}
+
 const DAYS_OF_WEEK = [
   { value: 0, label: 'Dimanche' },
   { value: 1, label: 'Lundi' },
@@ -63,13 +73,58 @@ const TIME_SLOTS = [
   { start: '18:30', end: '20:00', label: '18h30-20h00' },
 ]
 
+// Query keys factory
+const courtsKeys = {
+  all: ['courts'] as const,
+  lists: () => [...courtsKeys.all, 'list'] as const,
+}
+
+const pricingKeys = {
+  all: ['admin', 'pricing'] as const,
+  courts: () => [...pricingKeys.all, 'courts'] as const,
+  equipment: () => [...pricingKeys.all, 'equipment'] as const,
+}
+
+// API functions
+async function fetchCourts(): Promise<Court[]> {
+  return api.get<Court[]>('/api/courts')
+}
+
+async function fetchCourtPricing(): Promise<CourtPricing[]> {
+  const data = await api.get<PricingData>('/api/admin/pricing/courts')
+  return data.pricing || []
+}
+
+async function fetchEquipment(): Promise<Equipment[]> {
+  const data = await api.get<EquipmentData>('/api/admin/pricing/equipment')
+  return data.equipment || []
+}
+
+async function addCourtPricing(data: {
+  courtId: string
+  dayOfWeek: number
+  timeSlotStart: string
+  timeSlotEnd: string
+  memberPrice: number
+  nonMemberPrice: number
+}): Promise<void> {
+  return api.post('/api/admin/pricing/courts', data)
+}
+
+async function deleteCourtPricing(id: string): Promise<void> {
+  return api.delete(`/api/admin/pricing/courts/${id}`)
+}
+
+async function updateEquipmentPricing(
+  equipmentId: string,
+  data: { memberPrice: number; nonMemberPrice: number }
+): Promise<void> {
+  return api.put(`/api/admin/equipment/${equipmentId}/pricing`, data)
+}
+
 export default function AdminPricingPage() {
+  const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<'courts' | 'equipment'>('courts')
-  const [courts, setCourts] = useState<Court[]>([])
-  const [pricing, setPricing] = useState<CourtPricing[]>([])
-  const [equipment, setEquipment] = useState<Equipment[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
 
   // New pricing form
   const [newPricing, setNewPricing] = useState({
@@ -94,74 +149,45 @@ export default function AdminPricingPage() {
     Record<string, { memberPrice: string; nonMemberPrice: string }>
   >({})
 
+  // Fetch courts
+  const { data: courts = [] } = useQuery({
+    queryKey: courtsKeys.lists(),
+    queryFn: fetchCourts,
+  })
+
+  // Fetch court pricing
+  const { data: pricing = [], isLoading: isLoadingPricing } = useQuery({
+    queryKey: pricingKeys.courts(),
+    queryFn: fetchCourtPricing,
+  })
+
+  // Fetch equipment
+  const {
+    data: equipment = [],
+    isLoading: isLoadingEquipment,
+  } = useQuery({
+    queryKey: pricingKeys.equipment(),
+    queryFn: fetchEquipment,
+  })
+
+  // Initialize equipment prices when equipment data is loaded
   useEffect(() => {
-    fetchData()
-  }, [])
-
-  const fetchData = async () => {
-    setIsLoading(true)
-    try {
-      const [courtsRes, pricingRes, equipRes] = await Promise.all([
-        fetch('/api/courts'),
-        fetch('/api/admin/pricing/courts'),
-        fetch('/api/admin/pricing/equipment'),
-      ])
-
-      if (courtsRes.ok) {
-        const courtsData = await courtsRes.json()
-        setCourts(courtsData || [])
-      }
-
-      if (pricingRes.ok) {
-        const pricingData = await pricingRes.json()
-        setPricing(pricingData.pricing || [])
-      }
-
-      if (equipRes.ok) {
-        const equipData = await equipRes.json()
-        setEquipment(equipData.equipment || [])
-        const prices: Record<string, { memberPrice: string; nonMemberPrice: string }> = {}
-        equipData.equipment.forEach((e: Equipment) => {
-          prices[e.id] = {
-            memberPrice: e.memberPrice.toString(),
-            nonMemberPrice: e.nonMemberPrice.toString(),
-          }
-        })
-        setEquipmentPrices(prices)
-      }
-    } catch (error) {
-      console.error('Error fetching data:', error)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleAddPricing = async () => {
-    const memberPrice = parseFloat(newPricing.memberPrice)
-    const nonMemberPrice = parseFloat(newPricing.nonMemberPrice)
-
-    if (!newPricing.courtId || isNaN(memberPrice) || isNaN(nonMemberPrice)) {
-      toast.error('Please fill all fields with valid values')
-      return
-    }
-
-    setIsSaving(true)
-    try {
-      const response = await fetch('/api/admin/pricing/courts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...newPricing,
-          memberPrice,
-          nonMemberPrice,
-        }),
+    if (equipment.length > 0) {
+      const prices: Record<string, { memberPrice: string; nonMemberPrice: string }> = {}
+      equipment.forEach((e: Equipment) => {
+        prices[e.id] = {
+          memberPrice: e.memberPrice.toString(),
+          nonMemberPrice: e.nonMemberPrice.toString(),
+        }
       })
+      setEquipmentPrices(prices)
+    }
+  }, [equipment])
 
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to add pricing')
-      }
-
+  // Add pricing mutation
+  const addPricingMutation = useMutation({
+    mutationFn: addCourtPricing,
+    onSuccess: () => {
       toast.success('Pricing added successfully')
       setNewPricing({
         courtId: '',
@@ -171,15 +197,116 @@ export default function AdminPricingPage() {
         memberPrice: '',
         nonMemberPrice: '',
       })
-      fetchData()
-    } catch (error: any) {
+      queryClient.invalidateQueries({ queryKey: pricingKeys.courts() })
+    },
+    onError: (error: Error) => {
       toast.error(error.message || 'Failed to add pricing')
-    } finally {
-      setIsSaving(false)
+    },
+  })
+
+  // Bulk add pricing mutation
+  const bulkAddPricingMutation = useMutation({
+    mutationFn: async (data: {
+      courtId: string
+      memberPrice: number
+      nonMemberPrice: number
+    }) => {
+      const promises = []
+      // Create pricing rules for all days and all time slots
+      for (const day of DAYS_OF_WEEK) {
+        for (const slot of TIME_SLOTS) {
+          promises.push(
+            api.post('/api/admin/pricing/courts', {
+              courtId: data.courtId,
+              dayOfWeek: day.value,
+              timeSlotStart: slot.start,
+              timeSlotEnd: slot.end,
+              memberPrice: data.memberPrice,
+              nonMemberPrice: data.nonMemberPrice,
+            })
+          )
+        }
+      }
+      await Promise.all(promises)
+    },
+    onSuccess: (_, variables) => {
+      toast.success(`Created ${DAYS_OF_WEEK.length * TIME_SLOTS.length} pricing rules successfully`)
+      setBulkPricing({
+        courtId: '',
+        memberPrice: '',
+        nonMemberPrice: '',
+      })
+      queryClient.invalidateQueries({ queryKey: pricingKeys.courts() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to create bulk pricing')
+    },
+  })
+
+  // Delete pricing mutation
+  const deletePricingMutation = useMutation({
+    mutationFn: deleteCourtPricing,
+    onSuccess: () => {
+      toast.success('Pricing deleted successfully')
+      queryClient.invalidateQueries({ queryKey: pricingKeys.courts() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete pricing')
+    },
+  })
+
+  // Delete all court pricing mutation
+  const deleteAllCourtPricingMutation = useMutation({
+    mutationFn: async (courtId: string) => {
+      const courtPricing = pricing.filter((p) => p.courtId === courtId)
+      await Promise.all(
+        courtPricing.map((p) => api.delete(`/api/admin/pricing/courts/${p.id}`))
+      )
+    },
+    onSuccess: (_, courtId) => {
+      const courtPricing = pricing.filter((p) => p.courtId === courtId)
+      toast.success(`Deleted ${courtPricing.length} pricing rules`)
+      queryClient.invalidateQueries({ queryKey: pricingKeys.courts() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete pricing')
+    },
+  })
+
+  // Update equipment pricing mutation
+  const updateEquipmentMutation = useMutation({
+    mutationFn: ({ equipmentId, data }: { equipmentId: string; data: { memberPrice: number; nonMemberPrice: number } }) =>
+      updateEquipmentPricing(equipmentId, data),
+    onSuccess: () => {
+      toast.success('Pricing updated successfully')
+      setEditingEquipment(null)
+      queryClient.invalidateQueries({ queryKey: pricingKeys.equipment() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update pricing')
+    },
+  })
+
+  const handleAddPricing = () => {
+    const memberPrice = parseFloat(newPricing.memberPrice)
+    const nonMemberPrice = parseFloat(newPricing.nonMemberPrice)
+
+    if (!newPricing.courtId || isNaN(memberPrice) || isNaN(nonMemberPrice)) {
+      toast.error('Please fill all fields with valid values')
+      return
     }
+
+    addPricingMutation.mutate({
+      courtId: newPricing.courtId,
+      dayOfWeek: newPricing.dayOfWeek,
+      timeSlotStart: newPricing.timeSlotStart,
+      timeSlotEnd: newPricing.timeSlotEnd,
+      memberPrice,
+      nonMemberPrice,
+    })
   }
 
-  const handleBulkAddPricing = async () => {
+  const handleBulkAddPricing = () => {
     const memberPrice = parseFloat(bulkPricing.memberPrice)
     const nonMemberPrice = parseFloat(bulkPricing.nonMemberPrice)
 
@@ -188,68 +315,21 @@ export default function AdminPricingPage() {
       return
     }
 
-    setIsSaving(true)
-    try {
-      const promises = []
-
-      // Create pricing rules for all days and all time slots
-      for (const day of DAYS_OF_WEEK) {
-        for (const slot of TIME_SLOTS) {
-          promises.push(
-            fetch('/api/admin/pricing/courts', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                courtId: bulkPricing.courtId,
-                dayOfWeek: day.value,
-                timeSlotStart: slot.start,
-                timeSlotEnd: slot.end,
-                memberPrice,
-                nonMemberPrice,
-              }),
-            })
-          )
-        }
-      }
-
-      await Promise.all(promises)
-
-      toast.success(`Created ${DAYS_OF_WEEK.length * TIME_SLOTS.length} pricing rules successfully`)
-      setBulkPricing({
-        courtId: '',
-        memberPrice: '',
-        nonMemberPrice: '',
-      })
-      fetchData()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create bulk pricing')
-    } finally {
-      setIsSaving(false)
-    }
+    bulkAddPricingMutation.mutate({
+      courtId: bulkPricing.courtId,
+      memberPrice,
+      nonMemberPrice,
+    })
   }
 
-  const handleDeletePricing = async (id: string) => {
+  const handleDeletePricing = (id: string) => {
     if (!confirm('Are you sure you want to delete this pricing rule?')) {
       return
     }
-
-    try {
-      const response = await fetch(`/api/admin/pricing/courts/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete pricing')
-      }
-
-      toast.success('Pricing deleted successfully')
-      fetchData()
-    } catch (error) {
-      toast.error('Failed to delete pricing')
-    }
+    deletePricingMutation.mutate(id)
   }
 
-  const handleDeleteAllCourtPricing = async (courtId: string) => {
+  const handleDeleteAllCourtPricing = (courtId: string) => {
     if (
       !confirm(
         'Are you sure you want to delete ALL pricing rules for this court? This action cannot be undone.'
@@ -257,28 +337,10 @@ export default function AdminPricingPage() {
     ) {
       return
     }
-
-    setIsSaving(true)
-    try {
-      const courtPricing = pricing.filter((p) => p.courtId === courtId)
-      await Promise.all(
-        courtPricing.map((p) =>
-          fetch(`/api/admin/pricing/courts/${p.id}`, {
-            method: 'DELETE',
-          })
-        )
-      )
-
-      toast.success(`Deleted ${courtPricing.length} pricing rules`)
-      fetchData()
-    } catch (error) {
-      toast.error('Failed to delete pricing')
-    } finally {
-      setIsSaving(false)
-    }
+    deleteAllCourtPricingMutation.mutate(courtId)
   }
 
-  const handleUpdateEquipmentPrice = async (equipmentId: string) => {
+  const handleUpdateEquipmentPrice = (equipmentId: string) => {
     const prices = equipmentPrices[equipmentId]
     const memberPrice = parseFloat(prices.memberPrice)
     const nonMemberPrice = parseFloat(prices.nonMemberPrice)
@@ -288,26 +350,10 @@ export default function AdminPricingPage() {
       return
     }
 
-    setIsSaving(true)
-    try {
-      const response = await fetch(`/api/admin/equipment/${equipmentId}/pricing`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ memberPrice, nonMemberPrice }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update pricing')
-      }
-
-      toast.success('Pricing updated successfully')
-      setEditingEquipment(null)
-      fetchData()
-    } catch (error) {
-      toast.error('Failed to update pricing')
-    } finally {
-      setIsSaving(false)
-    }
+    updateEquipmentMutation.mutate({
+      equipmentId,
+      data: { memberPrice, nonMemberPrice },
+    })
   }
 
   const getCourtLabel = (court: Court) => {
@@ -317,6 +363,13 @@ export default function AdminPricingPage() {
   const getPricingCount = (courtId: string) => {
     return pricing.filter((p) => p.courtId === courtId).length
   }
+
+  const isMutating =
+    addPricingMutation.isPending ||
+    bulkAddPricingMutation.isPending ||
+    deletePricingMutation.isPending ||
+    deleteAllCourtPricingMutation.isPending ||
+    updateEquipmentMutation.isPending
 
   return (
     <div className="space-y-6">
@@ -394,8 +447,8 @@ export default function AdminPricingPage() {
                   />
                 </div>
               </div>
-              <Button onClick={handleBulkAddPricing} disabled={isSaving} className="mt-4">
-                {isSaving ? (
+              <Button onClick={handleBulkAddPricing} disabled={isMutating} className="mt-4">
+                {bulkAddPricingMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 ) : (
                   <Plus className="h-4 w-4 mr-2" />
@@ -438,7 +491,7 @@ export default function AdminPricingPage() {
                             size="sm"
                             variant="outline"
                             onClick={() => handleDeleteAllCourtPricing(court.id)}
-                            disabled={isSaving}
+                            disabled={isMutating}
                           >
                             <Trash2 className="h-4 w-4 mr-1" />
                             Supprimer tout
@@ -537,8 +590,8 @@ export default function AdminPricingPage() {
                   />
                 </div>
               </div>
-              <Button onClick={handleAddPricing} disabled={isSaving} className="mt-4">
-                {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
+              <Button onClick={handleAddPricing} disabled={isMutating} className="mt-4">
+                {addPricingMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
                 Ajouter
               </Button>
             </CardContent>
@@ -550,7 +603,7 @@ export default function AdminPricingPage() {
               <CardTitle>Règles de Tarification Existantes</CardTitle>
             </CardHeader>
             <CardContent>
-              {isLoading ? (
+              {isLoadingPricing ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin" />
                 </div>
@@ -588,6 +641,7 @@ export default function AdminPricingPage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleDeletePricing(rule.id)}
+                            disabled={isMutating}
                           >
                             <Trash2 className="h-4 w-4 text-red-600" />
                           </Button>
@@ -609,7 +663,7 @@ export default function AdminPricingPage() {
               <CardDescription>Gérez les prix de location des équipements</CardDescription>
             </CardHeader>
             <CardContent>
-              {isLoading ? (
+              {isLoadingEquipment ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin" />
                 </div>
@@ -674,16 +728,16 @@ export default function AdminPricingPage() {
                             <Button
                               size="sm"
                               onClick={() => handleUpdateEquipmentPrice(item.id)}
-                              disabled={isSaving}
+                              disabled={updateEquipmentMutation.isPending}
                             >
-                              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                              {updateEquipmentMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
                             </Button>
                             <Button
                               size="sm"
                               variant="ghost"
                               onClick={() => {
                                 setEditingEquipment(null)
-                                fetchData()
+                                queryClient.invalidateQueries({ queryKey: pricingKeys.equipment() })
                               }}
                             >
                               Cancel

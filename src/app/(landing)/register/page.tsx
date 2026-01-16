@@ -3,44 +3,39 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { useMutation } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
+import { api } from '@/lib/api'
+
+async function register(data: { name: string; email: string; password: string; phone?: string }) {
+  return api.post('/api/register', data)
+}
 
 export default function RegisterPage() {
   const router = useRouter()
-  const [isLoading, setIsLoading] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phone, setPhone] = useState('')
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-
-    try {
-      const response = await fetch('/api/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, phone }),
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Something went wrong')
-      }
-
+  const registerMutation = useMutation({
+    mutationFn: register,
+    onSuccess: () => {
       toast.success('Account created successfully!')
       router.push('/login')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Something went wrong')
-    } finally {
-      setIsLoading(false)
-    }
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Something went wrong')
+    },
+  })
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    registerMutation.mutate({ name, email, password, phone })
   }
 
   return (
@@ -63,7 +58,7 @@ export default function RegisterPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                disabled={isLoading}
+                disabled={registerMutation.isPending}
               />
             </div>
             <div className="space-y-2">
@@ -75,7 +70,7 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                disabled={isLoading}
+                disabled={registerMutation.isPending}
               />
             </div>
             <div className="space-y-2">
@@ -86,7 +81,7 @@ export default function RegisterPage() {
                 placeholder="+1 234 567 8900"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                disabled={isLoading}
+                disabled={registerMutation.isPending}
               />
             </div>
             <div className="space-y-2">
@@ -97,14 +92,14 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                disabled={isLoading}
+                disabled={registerMutation.isPending}
                 minLength={6}
               />
             </div>
           </CardContent>
           <CardFooter className="flex flex-col space-y-4 mt-3">
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? 'Creating account...' : 'Create account'}
+            <Button type="submit" className="w-full" disabled={registerMutation.isPending}>
+              {registerMutation.isPending ? 'Creating account...' : 'Create account'}
             </Button>
             <p className="text-sm text-muted-foreground text-center">
               Already have an account?{' '}

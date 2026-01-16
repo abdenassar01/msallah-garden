@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,6 +12,7 @@ import { DayPicker } from 'react-day-picker'
 import 'react-day-picker/dist/style.css'
 import { format, isSameDay, isBefore, startOfDay } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { api } from '@/lib/api'
 
 interface Court {
   id: string
@@ -33,10 +35,60 @@ interface AvailableCourtsResponse {
   total: number
 }
 
+interface Reservation {
+  id: string
+  court: {
+    name: string
+  }
+  date: string
+  startTime: string
+  endTime: string
+  totalPrice: number
+  status: string
+}
+
+interface ReservationsData {
+  reservations: Reservation[]
+}
+
+interface CreateReservationData {
+  courtId: string
+  date: string
+  startTime: string
+  endTime: string
+  notes?: string
+}
+
 interface ReservationCalendarProps {
   isMember?: boolean
   userBalance?: number
   onReservationCreated?: () => void
+}
+
+// Query keys factory
+const courtsKeys = {
+  all: ['courts'] as const,
+  availability: (params?: { date?: string; startTime?: string; endTime?: string }) =>
+    [...courtsKeys.all, 'availability', params] as const,
+}
+
+const reservationsKeys = {
+  all: ['reservations'] as const,
+  lists: (params?: { status?: string; limit?: number }) => [...reservationsKeys.all, 'list', params] as const,
+}
+
+// API functions
+async function fetchAvailableCourts(params: { date: string; startTime: string; endTime: string }): Promise<AvailableCourtsResponse> {
+  return api.get<AvailableCourtsResponse>('/api/courts/availability', params)
+}
+
+async function fetchUpcomingReservations(): Promise<Reservation[]> {
+  const data = await api.get<ReservationsData>('/api/reservations', { limit: 5, status: 'CONFIRMED' })
+  return data.reservations || []
+}
+
+async function createReservation(data: CreateReservationData): Promise<Reservation> {
+  return api.post<Reservation>('/api/reservations', data)
 }
 
 export function ReservationCalendar({
@@ -44,15 +96,12 @@ export function ReservationCalendar({
   userBalance = 0,
   onReservationCreated,
 }: ReservationCalendarProps) {
+  const queryClient = useQueryClient()
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date())
   const [startTime, setStartTime] = useState('09:00')
   const [endTime, setEndTime] = useState('10:00')
   const [selectedCourt, setSelectedCourt] = useState<Court | null>(null)
   const [notes, setNotes] = useState('')
-  const [availableCourts, setAvailableCourts] = useState<Court[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [isCreating, setIsCreating] = useState(false)
-  const [upcomingReservations, setUpcomingReservations] = useState<any[]>([])
 
   // Time slots
   const timeSlots = [
@@ -61,58 +110,55 @@ export function ReservationCalendar({
   ]
 
   // Fetch available courts when date and time change
-  useEffect(() => {
-    if (selectedDate && startTime && endTime) {
-      fetchAvailableCourts()
-    }
-  }, [selectedDate, startTime, endTime])
+  const { data: availableCourtsData, isLoading: isLoadingCourts } = useQuery({
+    queryKey: courtsKeys.availability({
+      date: selectedDate ? format(selectedDate, 'yyyy-MM-dd') : undefined,
+      startTime,
+      endTime,
+    }),
+    queryFn: () => {
+      if (!selectedDate) throw new Error('No date selected')
+      return fetchAvailableCourts({
+        date: format(selectedDate, 'yyyy-MM-dd'),
+        startTime,
+        endTime,
+      })
+    },
+    enabled: !!selectedDate && !!startTime && !!endTime,
+  })
 
   // Fetch upcoming reservations on mount
-  useEffect(() => {
-    fetchUpcomingReservations()
-  }, [])
+  const { data: upcomingReservations = [] } = useQuery({
+    queryKey: reservationsKeys.lists({ status: 'CONFIRMED', limit: 5 }),
+    queryFn: fetchUpcomingReservations,
+  })
 
-  const fetchAvailableCourts = async () => {
-    if (!selectedDate) return
+  // Create reservation mutation
+  const createReservationMutation = useMutation({
+    mutationFn: createReservation,
+    onSuccess: () => {
+      toast.success('Reservation created successfully!')
 
-    setIsLoading(true)
-    try {
-      const dateStr = format(selectedDate, 'yyyy-MM-dd')
-      const response = await fetch(
-        `/api/courts/availability?date=${dateStr}&startTime=${startTime}&endTime=${endTime}`
-      )
+      // Reset form
+      setSelectedCourt(null)
+      setNotes('')
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch available courts')
+      // Invalidate queries to refresh data
+      queryClient.invalidateQueries({ queryKey: courtsKeys.availability() })
+      queryClient.invalidateQueries({ queryKey: reservationsKeys.lists() })
+
+      if (onReservationCreated) {
+        onReservationCreated()
       }
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to create reservation')
+    },
+  })
 
-      const data: AvailableCourtsResponse = await response.json()
-      setAvailableCourts(data.availableCourts)
-    } catch (error) {
-      console.error('Error fetching available courts:', error)
-      toast.error('Failed to fetch available courts')
-      setAvailableCourts([])
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const availableCourts = availableCourtsData?.availableCourts || []
 
-  const fetchUpcomingReservations = async () => {
-    try {
-      const response = await fetch('/api/reservations?limit=5&status=CONFIRMED')
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch reservations')
-      }
-
-      const data = await response.json()
-      setUpcomingReservations(data.reservations || [])
-    } catch (error) {
-      console.error('Error fetching reservations:', error)
-    }
-  }
-
-  const handleCreateReservation = async () => {
+  const handleCreateReservation = () => {
     if (!selectedDate || !selectedCourt) {
       toast.error('Please select a date, time, and court')
       return
@@ -132,45 +178,14 @@ export function ReservationCalendar({
       return
     }
 
-    setIsCreating(true)
-    try {
-      const dateStr = format(selectedDate, 'yyyy-MM-dd')
-      const response = await fetch('/api/reservations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          courtId: selectedCourt.id,
-          date: dateStr,
-          startTime,
-          endTime,
-          notes: notes || undefined,
-        }),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to create reservation')
-      }
-
-      const reservation = await response.json()
-      toast.success('Reservation created successfully!')
-
-      // Reset form
-      setSelectedCourt(null)
-      setNotes('')
-
-      // Refresh data
-      fetchAvailableCourts()
-      fetchUpcomingReservations()
-
-      if (onReservationCreated) {
-        onReservationCreated()
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create reservation')
-    } finally {
-      setIsCreating(false)
-    }
+    const dateStr = format(selectedDate, 'yyyy-MM-dd')
+    createReservationMutation.mutate({
+      courtId: selectedCourt.id,
+      date: dateStr,
+      startTime,
+      endTime,
+      notes: notes || undefined,
+    })
   }
 
   const disabledDays = { before: startOfDay(new Date()) }
@@ -274,7 +289,7 @@ export function ReservationCalendar({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {isLoading ? (
+            {isLoadingCourts ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
@@ -371,11 +386,11 @@ export function ReservationCalendar({
 
             <Button
               onClick={handleCreateReservation}
-              disabled={isCreating || userBalance < (isMember ? selectedCourt.pricing.memberPrice! : selectedCourt.pricing.nonMemberPrice!)}
+              disabled={createReservationMutation.isPending || userBalance < (isMember ? selectedCourt.pricing.memberPrice! : selectedCourt.pricing.nonMemberPrice!)}
               className="w-full"
               size="lg"
             >
-              {isCreating ? (
+              {createReservationMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Réservation en cours...
