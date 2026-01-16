@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
-import { Wallet, CheckCircle, XCircle, Plus, Search, Image as ImageIcon, Loader2 } from 'lucide-react'
+import { Wallet, CheckCircle, XCircle, Plus, Image as ImageIcon, Loader2 } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -15,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { api } from '@/lib/api'
 
 interface BalanceRequest {
   id: string
@@ -34,66 +36,92 @@ interface BalanceRequest {
   }
 }
 
+interface BalanceRequestsResponse {
+  transactions: BalanceRequest[]
+}
+
+// Query keys factory
+const balanceKeys = {
+  all: ['admin', 'balance-requests'] as const,
+  lists: (filters: Record<string, any>) => [...balanceKeys.all, 'list', filters] as const,
+}
+
+// API functions
+async function fetchBalanceRequests(filters: Record<string, any>): Promise<BalanceRequest[]> {
+  const params = new URLSearchParams()
+  if (filters.status) params.append('status', filters.status)
+  params.append('limit', '50')
+
+  const response = await api.get<BalanceRequestsResponse>(
+    `/api/admin/balance-requests?${params.toString()}`
+  )
+  return response.transactions || []
+}
+
+async function updateBalanceRequest(data: { transactionId?: string; userId?: string; amount?: number; description?: string; status?: string }) {
+  return api.put('/api/admin/balance-requests', data)
+}
+
 export default function AdminBalancePage() {
-  const [requests, setRequests] = useState<BalanceRequest[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const queryClient = useQueryClient()
   const [filterStatus, setFilterStatus] = useState<string>('PENDING')
   const [manualAdjustUser, setManualAdjustUser] = useState('')
   const [manualAdjustAmount, setManualAdjustAmount] = useState('')
   const [manualAdjustDesc, setManualAdjustDesc] = useState('')
-  const [isProcessing, setIsProcessing] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchRequests()
-  }, [filterStatus])
+  // Fetch balance requests with React Query
+  const { data: requests = [], isLoading } = useQuery({
+    queryKey: balanceKeys.lists({ status: filterStatus }),
+    queryFn: () => fetchBalanceRequests({ status: filterStatus }),
+  })
 
-  const fetchRequests = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch(`/api/admin/balance-requests?status=${filterStatus}&limit=50`)
+  // Approve/Reject mutation
+  const updateMutation = useMutation({
+    mutationFn: updateBalanceRequest,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: balanceKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update request')
+    },
+  })
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch balance requests')
-      }
-
-      const data = await response.json()
-      setRequests(data.transactions || [])
-    } catch (error) {
-      console.error('Error fetching requests:', error)
-      toast.error('Failed to load balance requests')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleApproveReject = async (transactionId: string, action: 'approve' | 'reject', notes?: string) => {
-    setIsProcessing(transactionId)
-    try {
-      const response = await fetch('/api/admin/balance-requests', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          transactionId,
-          status: action === 'approve' ? 'APPROVED' : 'REJECTED',
-          notes,
-        }),
+  // Manual adjust mutation
+  const adjustMutation = useMutation({
+    mutationFn: (data: { userId: string; amount: number; description: string }) => {
+      return api.put('/api/admin/balance-requests', {
+        userId: data.userId,
+        amount: data.amount,
+        description: data.description,
       })
+    },
+    onSuccess: () => {
+      toast.success('Balance adjustment created successfully')
+      setManualAdjustUser('')
+      setManualAdjustAmount('')
+      setManualAdjustDesc('')
+      queryClient.invalidateQueries({ queryKey: balanceKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to create adjustment')
+    },
+  })
 
-      if (!response.ok) {
-        throw new Error(`Failed to ${action} request`)
+  const handleApproveReject = (transactionId: string, action: 'approve' | 'reject') => {
+    updateMutation.mutate(
+      {
+        transactionId,
+        status: action === 'approve' ? 'APPROVED' : 'REJECTED',
+      },
+      {
+        onSuccess: () => {
+          toast.success(`Request ${action}d successfully`)
+        },
       }
-
-      toast.success(`Request ${action}d successfully`)
-      fetchRequests()
-    } catch (error) {
-      console.error(`Error ${action}ing request:`, error)
-      toast.error(`Failed to ${action} request`)
-    } finally {
-      setIsProcessing(null)
-    }
+    )
   }
 
-  const handleManualAdjust = async () => {
+  const handleManualAdjust = () => {
     if (!manualAdjustUser || !manualAdjustAmount || !manualAdjustDesc) {
       toast.error('Please fill all fields')
       return
@@ -105,30 +133,11 @@ export default function AdminBalancePage() {
       return
     }
 
-    try {
-      const response = await fetch('/api/admin/balance-requests', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: manualAdjustUser,
-          amount,
-          description: manualAdjustDesc,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to create adjustment')
-      }
-
-      toast.success('Balance adjustment created successfully')
-      setManualAdjustUser('')
-      setManualAdjustAmount('')
-      setManualAdjustDesc('')
-      fetchRequests()
-    } catch (error) {
-      console.error('Error creating adjustment:', error)
-      toast.error('Failed to create adjustment')
-    }
+    adjustMutation.mutate({
+      userId: manualAdjustUser,
+      amount,
+      description: manualAdjustDesc,
+    })
   }
 
   return (
@@ -178,7 +187,7 @@ export default function AdminBalancePage() {
               />
             </div>
             <div className="flex items-end">
-              <Button onClick={handleManualAdjust} className="w-full">
+              <Button onClick={handleManualAdjust} className="w-full" disabled={adjustMutation.isPending}>
                 <Plus className="mr-2 h-4 w-4" />
                 Effectuer l'Ajustement
               </Button>
@@ -308,9 +317,9 @@ export default function AdminBalancePage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleApproveReject(request.id, 'approve')}
-                            disabled={isProcessing === request.id}
+                            disabled={updateMutation.isPending}
                           >
-                            {isProcessing === request.id ? (
+                            {updateMutation.isPending ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                               <CheckCircle className="h-4 w-4 text-green-600" />
@@ -320,7 +329,7 @@ export default function AdminBalancePage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleApproveReject(request.id, 'reject')}
-                            disabled={isProcessing === request.id}
+                            disabled={updateMutation.isPending}
                           >
                             <XCircle className="h-4 w-4 text-red-600" />
                           </Button>

@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { CreditCard, CheckCircle, Loader2, Crown, Sparkles, Star } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 interface SubscriptionPlan {
   id: string
@@ -245,9 +246,9 @@ export default function UserSubscriptionsPage() {
             return (
               <Card
                 key={plan.id}
-                className={`relative transition-all hover:shadow-lg ${
-                  isCurrentPlan ? 'ring-2 ring-primary' : ''
-                }`}
+                className={cn('relative pt-0 transition-all hover:shadow-lg',
+                  isCurrentPlan ? 'ring-2 ring-primary' : '')
+                }
               >
                 {isCurrentPlan && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -257,7 +258,7 @@ export default function UserSubscriptionsPage() {
                   </div>
                 )}
 
-                <CardHeader className={`bg-linear-to-br ${getPlanGradient(index)} text-white rounded-t-lg`}>
+                <CardHeader className={`bg-linear-to-br p-3 ${getPlanGradient(index)} text-white rounded-t-lg`}>
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-white flex items-center gap-2">
                       {getPlanIcon(index)}

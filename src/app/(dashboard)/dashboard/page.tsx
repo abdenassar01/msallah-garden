@@ -25,7 +25,7 @@ export default function DashboardPage() {
             <Circle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
+            <div className="flex flex-col gap-3">
               <Link href="/dashboard/reservations">
                 <Button variant="outline" className="w-full justify-start">
                   <Calendar className="h-4 w-4 mr-2" />

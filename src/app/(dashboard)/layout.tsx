@@ -14,6 +14,7 @@ import {
   User,
   Menu,
   CreditCard,
+  Wallet,
   MessageSquare
 } from 'lucide-react'
 import { useState } from 'react'
@@ -22,6 +23,7 @@ const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/dashboard/reservations', icon: Calendar, label: 'Reservations' },
   { href: '/dashboard/equipment', icon: Package, label: 'Equipment' },
+  { href: '/dashboard/balance', icon: Wallet, label: 'Balance' },
   { href: '/dashboard/subscriptions', icon: CreditCard, label: 'Subscriptions' },
   { href: '/dashboard/feedback', icon: MessageSquare, label: 'Feedback' },
   { href: '/dashboard/history', icon: History, label: 'History' },
@@ -38,7 +40,7 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
         <div className="container flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-4">
             <button

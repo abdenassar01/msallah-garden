@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { Circle, Plus, Pencil, Trash2, Eye, EyeOff, Loader2, Clock } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface Court {
   id: string
@@ -39,11 +41,44 @@ interface SportType {
   nameFr: string
 }
 
+// Query keys factory
+const courtKeys = {
+  all: ['admin', 'courts'] as const,
+  lists: () => [...courtKeys.all, 'list'] as const,
+}
+
+const sportTypeKeys = {
+  all: ['admin', 'sports'] as const,
+  lists: () => [...sportTypeKeys.all, 'list'] as const,
+}
+
+// API functions
+async function fetchCourts(): Promise<Court[]> {
+  return api.get<Court[]>('/api/admin/courts')
+}
+
+async function fetchSportTypes(): Promise<SportType[]> {
+  return api.get<SportType[]>('/api/admin/sports')
+}
+
+async function createCourt(data: Partial<Court>) {
+  return api.post('/api/admin/courts', data)
+}
+
+async function updateCourt(id: string, data: Partial<Court>) {
+  return api.put(`/api/admin/courts/${id}`, data)
+}
+
+async function deleteCourt(id: string) {
+  return api.delete(`/api/admin/courts/${id}`)
+}
+
+async function toggleCourtAvailable(court: Court) {
+  return api.put(`/api/admin/courts/${court.id}`, { ...court, isAvailable: !court.isAvailable })
+}
+
 export default function AdminCourtsPage() {
-  const [courts, setCourts] = useState<Court[]>([])
-  const [sportTypes, setSportTypes] = useState<SportType[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
+  const queryClient = useQueryClient()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingCourt, setEditingCourt] = useState<Court | null>(null)
   const [formData, setFormData] = useState({
@@ -59,33 +94,66 @@ export default function AdminCourtsPage() {
     sportTypeId: '',
   })
 
-  useEffect(() => {
-    fetchCourts()
-    fetchSportTypes()
-  }, [])
+  // Fetch courts with React Query
+  const { data: courts = [], isLoading: courtsLoading } = useQuery({
+    queryKey: courtKeys.lists(),
+    queryFn: fetchCourts,
+  })
 
-  const fetchCourts = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch('/api/admin/courts')
-      const data = await response.json()
-      setCourts(data)
-    } catch (error) {
-      toast.error('Failed to load courts')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  // Fetch sport types with React Query
+  const { data: sportTypes = [] } = useQuery({
+    queryKey: sportTypeKeys.lists(),
+    queryFn: fetchSportTypes,
+  })
 
-  const fetchSportTypes = async () => {
-    try {
-      const response = await fetch('/api/admin/sports')
-      const data = await response.json()
-      setSportTypes(data)
-    } catch (error) {
-      console.error('Failed to load sport types')
-    }
-  }
+  // Create/Update mutation
+  const saveMutation = useMutation({
+    mutationFn: (data: { court?: Court; formData: Partial<Court> }) => {
+      const payload = {
+        ...data.formData,
+        nameFr: data.formData.nameFr || null,
+        openHourStart: data.formData.openHourStart || null,
+        openHourEnd: data.formData.openHourEnd || null,
+        sportTypeId: data.formData.sportTypeId || null,
+      }
+      if (data.court) {
+        return updateCourt(data.court.id, payload)
+      }
+      return createCourt(payload)
+    },
+    onSuccess: (_, variables) => {
+      toast.success(variables.court ? 'Court updated successfully' : 'Court created successfully')
+      setIsDialogOpen(false)
+      queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to save court')
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteCourt,
+    onSuccess: () => {
+      toast.success('Court deleted successfully')
+      queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete court')
+    },
+  })
+
+  // Toggle available mutation
+  const toggleMutation = useMutation({
+    mutationFn: toggleCourtAvailable,
+    onSuccess: (_, court) => {
+      toast.success(`Court ${court.isAvailable ? 'disabled' : 'enabled'} successfully`)
+      queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update court')
+    },
+  })
 
   const handleCreate = () => {
     setEditingCourt(null)
@@ -121,84 +189,22 @@ export default function AdminCourtsPage() {
     setIsDialogOpen(true)
   }
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!formData.name) {
       toast.error('Please fill in all required fields')
       return
     }
 
-    setIsSaving(true)
-    try {
-      const url = editingCourt
-        ? `/api/admin/courts/${editingCourt.id}`
-        : '/api/admin/courts'
-
-      const method = editingCourt ? 'PUT' : 'POST'
-
-      const payload = {
-        ...formData,
-        nameFr: formData.nameFr || null,
-        openHourStart: formData.openHourStart || null,
-        openHourEnd: formData.openHourEnd || null,
-        sportTypeId: formData.sportTypeId || null,
-      }
-
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to save court')
-      }
-
-      toast.success(editingCourt ? 'Court updated successfully' : 'Court created successfully')
-      setIsDialogOpen(false)
-      fetchCourts()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to save court')
-    } finally {
-      setIsSaving(false)
-    }
+    saveMutation.mutate({ court: editingCourt || undefined, formData })
   }
 
-  const handleDelete = async (id: string, name: string) => {
-    try {
-      const response = await fetch(`/api/admin/courts/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to delete court')
-      }
-
-      toast.success('Court deleted successfully')
-      fetchCourts()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to delete court')
-    }
+  const handleDelete = (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to delete ${name}?`)) return
+    deleteMutation.mutate(id)
   }
 
-  const handleToggleAvailable = async (court: Court) => {
-    try {
-      const response = await fetch(`/api/admin/courts/${court.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...court, isAvailable: !court.isAvailable }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update court')
-      }
-
-      toast.success(`Court ${court.isAvailable ? 'disabled' : 'enabled'} successfully`)
-      fetchCourts()
-    } catch (error) {
-      toast.error('Failed to update court')
-    }
+  const handleToggleAvailable = (court: Court) => {
+    toggleMutation.mutate(court)
   }
 
   const getCourtTypeColor = (type: string) => {
@@ -219,6 +225,9 @@ export default function AdminCourtsPage() {
   const formatCourtName = (court: Court) => {
     return court.nameFr || court.name
   }
+
+  const isLoading = courtsLoading
+  const isMutating = saveMutation.isPending || deleteMutation.isPending || toggleMutation.isPending
 
   return (
     <div className="space-y-6">
@@ -272,6 +281,7 @@ export default function AdminCourtsPage() {
                       size="sm"
                       variant="ghost"
                       onClick={() => handleToggleAvailable(court)}
+                      disabled={isMutating}
                     >
                       {court.isAvailable ? (
                         <Eye className="h-4 w-4 text-muted-foreground" />
@@ -294,6 +304,7 @@ export default function AdminCourtsPage() {
                           handleDelete(court.id, formatCourtName(court))
                         }
                       }}
+                      disabled={isMutating}
                     >
                       <Trash2 className="h-4 w-4 text-red-600" />
                     </Button>
@@ -318,7 +329,7 @@ export default function AdminCourtsPage() {
                     </span>
                   )}
                   {court.lighting && (
-                    <span className="text-xs text-muted-foreground">💡 Lighted</span>
+                    <span className="text-xs text-muted-foreground">Lighted</span>
                   )}
                 </div>
                 {court.openHourStart && court.openHourEnd && (
@@ -509,8 +520,8 @@ export default function AdminCourtsPage() {
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? (
+            <Button onClick={handleSave} disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Saving...

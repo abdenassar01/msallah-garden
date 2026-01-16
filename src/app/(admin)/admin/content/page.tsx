@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { FileText, Plus, Pencil, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface ContentPage {
   id: string
@@ -37,10 +39,35 @@ interface ContentPage {
   updatedAt: string
 }
 
+// Query keys factory
+const contentKeys = {
+  all: ['admin', 'content'] as const,
+  lists: () => [...contentKeys.all, 'list'] as const,
+}
+
+// API functions
+async function fetchContentPages(): Promise<ContentPage[]> {
+  return api.get<ContentPage[]>('/api/admin/content')
+}
+
+async function createContentPage(data: Partial<ContentPage>) {
+  return api.post('/api/admin/content', data)
+}
+
+async function updateContentPage(id: string, data: Partial<ContentPage>) {
+  return api.put(`/api/admin/content/${id}`, data)
+}
+
+async function deleteContentPage(id: string) {
+  return api.delete(`/api/admin/content/${id}`)
+}
+
+async function toggleContentPageActive(page: ContentPage) {
+  return api.put(`/api/admin/content/${page.id}`, { ...page, isActive: !page.isActive })
+}
+
 export default function AdminContentPage() {
-  const [contentPages, setContentPages] = useState<ContentPage[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
+  const queryClient = useQueryClient()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingPage, setEditingPage] = useState<ContentPage | null>(null)
   const [formData, setFormData] = useState({
@@ -52,22 +79,53 @@ export default function AdminContentPage() {
     isActive: true,
   })
 
-  useEffect(() => {
-    fetchContentPages()
-  }, [])
+  // Fetch content pages with React Query
+  const { data: contentPages = [], isLoading } = useQuery({
+    queryKey: contentKeys.lists(),
+    queryFn: fetchContentPages,
+  })
 
-  const fetchContentPages = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch('/api/admin/content')
-      const data = await response.json()
-      setContentPages(data)
-    } catch (error) {
-      toast.error('Failed to load content pages')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  // Create/Update mutation
+  const saveMutation = useMutation({
+    mutationFn: (data: { page?: ContentPage; formData: Partial<ContentPage> }) => {
+      if (data.page) {
+        return updateContentPage(data.page.id, data.formData)
+      }
+      return createContentPage(data.formData)
+    },
+    onSuccess: (_, variables) => {
+      toast.success(variables.page ? 'Content page updated successfully' : 'Content page created successfully')
+      setIsDialogOpen(false)
+      queryClient.invalidateQueries({ queryKey: contentKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to save content page')
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteContentPage,
+    onSuccess: () => {
+      toast.success('Content page deleted successfully')
+      queryClient.invalidateQueries({ queryKey: contentKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete content page')
+    },
+  })
+
+  // Toggle active mutation
+  const toggleMutation = useMutation({
+    mutationFn: toggleContentPageActive,
+    onSuccess: (_, page) => {
+      toast.success(`Content page ${page.isActive ? 'deactivated' : 'activated'} successfully`)
+      queryClient.invalidateQueries({ queryKey: contentKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update content page')
+    },
+  })
 
   const handleCreate = () => {
     setEditingPage(null)
@@ -95,77 +153,22 @@ export default function AdminContentPage() {
     setIsDialogOpen(true)
   }
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!formData.slug || !formData.title || !formData.titleFr || !formData.content) {
       toast.error('Please fill in all required fields')
       return
     }
 
-    setIsSaving(true)
-    try {
-      const url = editingPage
-        ? `/api/admin/content/${editingPage.id}`
-        : '/api/admin/content'
-
-      const method = editingPage ? 'PUT' : 'POST'
-
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to save content page')
-      }
-
-      toast.success(editingPage ? 'Content page updated successfully' : 'Content page created successfully')
-      setIsDialogOpen(false)
-      fetchContentPages()
-      } catch (error: unknown) {
-        toast.error((error instanceof Error ? error.message : 'Failed to save content page') || 'Failed to save content page')
-    } finally {
-      setIsSaving(false)
-    }
+    saveMutation.mutate({ page: editingPage || undefined, formData })
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this content page?')) return
-
-    try {
-      const response = await fetch(`/api/admin/content/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete content page')
-      }
-
-      toast.success('Content page deleted successfully')
-      fetchContentPages()
-    } catch (error) {
-      toast.error('Failed to delete content page')
-    }
+    deleteMutation.mutate(id)
   }
 
-  const handleToggleActive = async (page: ContentPage) => {
-    try {
-      const response = await fetch(`/api/admin/content/${page.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...page, isActive: !page.isActive }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update content page')
-      }
-
-      toast.success(`Content page ${page.isActive ? 'deactivated' : 'activated'} successfully`)
-      fetchContentPages()
-    } catch (error) {
-      toast.error('Failed to update content page')
-    }
+  const handleToggleActive = (page: ContentPage) => {
+    toggleMutation.mutate(page)
   }
 
   return (
@@ -240,6 +243,7 @@ export default function AdminContentPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleToggleActive(page)}
+                          disabled={toggleMutation.isPending}
                         >
                           {page.isActive ? (
                             <EyeOff className="h-4 w-4 text-muted-foreground" />
@@ -258,6 +262,7 @@ export default function AdminContentPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleDelete(page.id)}
+                          disabled={deleteMutation.isPending}
                         >
                           <Trash2 className="h-4 w-4 text-red-600" />
                         </Button>
@@ -367,8 +372,8 @@ export default function AdminContentPage() {
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
               Annuler
             </Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? (
+            <Button onClick={handleSave} disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Enregistrement...

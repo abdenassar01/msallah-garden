@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { CreditCard, Plus, Pencil, Trash2, Users, Loader2, CheckCircle, XCircle } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface FeatureInput {
   value: string
@@ -38,29 +40,31 @@ interface SubscriptionPlan {
   _count: { userSubscriptions: number }
 }
 
-interface UserSubscription {
-  id: string
-  startDate: string
-  endDate: string
-  isActive: boolean
-  autoRenew: boolean
-  reservationsUsed: number
-  user: {
-    id: string
-    name: string
-    email: string
-  }
-  plan: {
-    name: string
-    price: number
-  }
+// Query keys factory
+const subscriptionKeys = {
+  all: ['admin', 'subscriptions'] as const,
+  plans: () => [...subscriptionKeys.all, 'plans'] as const,
+}
+
+// API functions
+async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+  return api.get<SubscriptionPlan[]>('/api/admin/subscriptions/plans')
+}
+
+async function createSubscriptionPlan(data: Partial<SubscriptionPlan>) {
+  return api.post('/api/admin/subscriptions/plans', data)
+}
+
+async function updateSubscriptionPlan(id: string, data: Partial<SubscriptionPlan>) {
+  return api.put(`/api/admin/subscriptions/plans/${id}`, data)
+}
+
+async function deleteSubscriptionPlan(id: string) {
+  return api.delete(`/api/admin/subscriptions/plans/${id}`)
 }
 
 export default function AdminSubscriptionsPage() {
-  const [plans, setPlans] = useState<SubscriptionPlan[]>([])
-  const [userSubscriptions, setUserSubscriptions] = useState<UserSubscription[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
+  const queryClient = useQueryClient()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingPlan, setEditingPlan] = useState<SubscriptionPlan | null>(null)
   const [features, setFeatures] = useState<FeatureInput[]>([])
@@ -76,28 +80,45 @@ export default function AdminSubscriptionsPage() {
     displayOrder: 0,
   })
 
-  useEffect(() => {
-    fetchData()
-  }, [])
+  // Fetch subscription plans with React Query
+  const { data: plans = [], isLoading } = useQuery({
+    queryKey: subscriptionKeys.plans(),
+    queryFn: fetchSubscriptionPlans,
+  })
 
-  const fetchData = async () => {
-    setIsLoading(true)
-    try {
-      const [plansRes, subsRes] = await Promise.all([
-        fetch('/api/admin/subscriptions/plans'),
-        fetch('/api/admin/subscriptions/user-subs'),
-      ])
+  // Create/Update mutation
+  const saveMutation = useMutation({
+    mutationFn: (data: { plan?: SubscriptionPlan; formData: Partial<SubscriptionPlan>; features: string[] }) => {
+      const payload = {
+        ...data.formData,
+        features: data.features,
+      }
+      if (data.plan) {
+        return updateSubscriptionPlan(data.plan.id, payload)
+      }
+      return createSubscriptionPlan(payload)
+    },
+    onSuccess: (_, variables) => {
+      toast.success(variables.plan ? 'Plan updated successfully' : 'Plan created successfully')
+      setIsDialogOpen(false)
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.plans() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to save subscription plan')
+    },
+  })
 
-      const plansData = await plansRes.json()
-      // Note: user subs endpoint doesn't exist yet, we'll need to create it
-      // For now, just load plans
-      setPlans(plansData)
-    } catch (error) {
-      toast.error('Failed to load subscription data')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteSubscriptionPlan,
+    onSuccess: () => {
+      toast.success('Plan deleted successfully')
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.plans() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete plan')
+    },
+  })
 
   const handleCreate = () => {
     setEditingPlan(null)
@@ -145,71 +166,34 @@ export default function AdminSubscriptionsPage() {
     setFeatures(features.map(f => f.id === id ? { ...f, value } : f))
   }
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!formData.name || !formData.price) {
       toast.error('Please fill in all required fields')
       return
     }
 
-    setIsSaving(true)
-    try {
-      const payload = {
-        name: formData.name,
-        description: formData.description || undefined,
-        price: parseFloat(formData.price),
-        duration: parseInt(formData.duration),
-        isActive: formData.isActive,
-        features: features.filter(f => f.value.trim()).map(f => f.value),
-        courtDiscount: formData.courtDiscount ? parseFloat(formData.courtDiscount) : null,
-        equipmentDiscount: formData.equipmentDiscount ? parseFloat(formData.equipmentDiscount) : null,
-        maxReservations: formData.maxReservations ? parseInt(formData.maxReservations) : null,
-        displayOrder: formData.displayOrder,
-      }
-
-      const url = editingPlan
-        ? `/api/admin/subscriptions/plans/${editingPlan.id}`
-        : '/api/admin/subscriptions/plans'
-
-      const method = editingPlan ? 'PUT' : 'POST'
-
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to save subscription plan')
-      }
-
-      toast.success(editingPlan ? 'Plan updated successfully' : 'Plan created successfully')
-      setIsDialogOpen(false)
-      fetchData()
-    } catch (error: unknown) {
-
-      toast.error((error as Error).message || 'Failed to save subscription plan')
-    } finally {
-      setIsSaving(false)
+    const payload = {
+      name: formData.name,
+      description: formData.description || undefined,
+      price: parseFloat(formData.price),
+      duration: parseInt(formData.duration),
+      isActive: formData.isActive,
+      courtDiscount: formData.courtDiscount ? parseFloat(formData.courtDiscount) : null,
+      equipmentDiscount: formData.equipmentDiscount ? parseFloat(formData.equipmentDiscount) : null,
+      maxReservations: formData.maxReservations ? parseInt(formData.maxReservations) : null,
+      displayOrder: formData.displayOrder,
     }
+
+    saveMutation.mutate({
+      plan: editingPlan || undefined,
+      formData: payload,
+      features: features.filter(f => f.value.trim()).map(f => f.value),
+    })
   }
 
-  const handleDelete = async (id: string) => {
-    try {
-      const response = await fetch(`/api/admin/subscriptions/plans/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to delete plan')
-      }
-
-      toast.success('Plan deleted successfully')
-      fetchData()
-    } catch (error: unknown) {
-      toast.error((error instanceof Error ? error.message : 'Failed to delete plan') || 'Failed to delete plan')
-    }
+  const handleDelete = (id: string) => {
+    if (!confirm(`Are you sure you want to delete this plan?`)) return
+    deleteMutation.mutate(id)
   }
 
   const formatPrice = (price: number) => {
@@ -281,11 +265,8 @@ export default function AdminSubscriptionsPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => {
-                            if (confirm(`Are you sure you want to delete ${plan.name}?`)) {
-                              handleDelete(plan.id)
-                            }
-                          }}
+                          onClick={() => handleDelete(plan.id)}
+                          disabled={deleteMutation.isPending}
                         >
                           <Trash2 className="h-4 w-4 text-red-600" />
                         </Button>
@@ -529,8 +510,8 @@ export default function AdminSubscriptionsPage() {
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
               Annuler
             </Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? (
+            <Button onClick={handleSave} disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Enregistrement...

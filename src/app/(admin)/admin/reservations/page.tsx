@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
-import { Calendar, Search, Filter, Trash2, XCircle, CheckCircle, Loader2, Eye } from 'lucide-react'
+import { Calendar, Search, Filter, Trash2, XCircle, Loader2, Eye } from 'lucide-react'
 import {
   Table,
   TableBody,
@@ -15,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { api } from '@/lib/api'
 
 interface Reservation {
   id: string
@@ -39,10 +41,39 @@ interface Reservation {
   }
 }
 
+// Query keys factory
+const reservationKeys = {
+  all: ['admin', 'reservations'] as const,
+  lists: () => [...reservationKeys.all, 'list'] as const,
+  list: (filters: Record<string, any>) => [...reservationKeys.lists(), filters] as const,
+}
+
+// API functions
+async function fetchReservations(filters: Record<string, any> = {}) {
+  const params = new URLSearchParams()
+  if (filters.status) params.append('status', filters.status)
+  if (filters.userId) params.append('userId', filters.userId)
+  if (filters.courtId) params.append('courtId', filters.courtId)
+  if (filters.dateFrom) params.append('dateFrom', filters.dateFrom)
+  if (filters.dateTo) params.append('dateTo', filters.dateTo)
+  params.append('limit', '100')
+
+  const response = await api.get<{ reservations: Reservation[] }>(
+    `/api/admin/reservations?${params.toString()}`
+  )
+  return response.reservations || []
+}
+
+async function cancelReservation(id: string) {
+  return api.put('/api/admin/reservations', { id, status: 'CANCELLED' })
+}
+
+async function deleteReservation(id: string) {
+  return api.delete(`/api/admin/reservations/${id}`)
+}
+
 export default function AdminReservationsPage() {
-  const [reservations, setReservations] = useState<Reservation[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isProcessing, setIsProcessing] = useState<string | null>(null)
+  const queryClient = useQueryClient()
   const [filters, setFilters] = useState({
     status: '',
     userId: '',
@@ -52,87 +83,48 @@ export default function AdminReservationsPage() {
   })
   const [searchQuery, setSearchQuery] = useState('')
 
-  useEffect(() => {
-    fetchReservations()
-  }, [filters])
+  // Fetch reservations with React Query
+  const { data: reservations = [], isLoading } = useQuery({
+    queryKey: reservationKeys.list(filters),
+    queryFn: () => fetchReservations(filters),
+  })
 
-  const fetchReservations = async () => {
-    setIsLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (filters.status) params.append('status', filters.status)
-      if (filters.userId) params.append('userId', filters.userId)
-      if (filters.courtId) params.append('courtId', filters.courtId)
-      if (filters.dateFrom) params.append('dateFrom', filters.dateFrom)
-      if (filters.dateTo) params.append('dateTo', filters.dateTo)
-      params.append('limit', '100')
+  // Cancel reservation mutation
+  const cancelMutation = useMutation({
+    mutationFn: cancelReservation,
+    onSuccess: () => {
+      toast.success('Reservation cancelled and refunded')
+      queryClient.invalidateQueries({ queryKey: reservationKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to cancel reservation')
+    },
+  })
 
-      const response = await fetch(`/api/admin/reservations?${params.toString()}`)
-      if (!response.ok) {
-        throw new Error('Failed to fetch reservations')
-      }
+  // Delete reservation mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteReservation,
+    onSuccess: () => {
+      toast.success('Reservation deleted successfully')
+      queryClient.invalidateQueries({ queryKey: reservationKeys.lists() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete reservation')
+    },
+  })
 
-      const data = await response.json()
-      setReservations(data.reservations || [])
-    } catch (error) {
-      console.error('Error fetching reservations:', error)
-      toast.error('Failed to load reservations')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleCancelReservation = async (id: string) => {
+  const handleCancelReservation = (id: string) => {
     if (!confirm('Are you sure you want to cancel this reservation? The user will be refunded.')) {
       return
     }
-
-    setIsProcessing(id)
-    try {
-      const response = await fetch('/api/admin/reservations', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id,
-          status: 'CANCELLED',
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to cancel reservation')
-      }
-
-      toast.success('Reservation cancelled and refunded')
-      fetchReservations()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to cancel reservation')
-    } finally {
-      setIsProcessing(null)
-    }
+    cancelMutation.mutate(id)
   }
 
-  const handleDeleteReservation = async (id: string) => {
+  const handleDeleteReservation = (id: string) => {
     if (!confirm('Are you sure you want to permanently delete this reservation? The user will be refunded.')) {
       return
     }
-
-    setIsProcessing(id)
-    try {
-      const response = await fetch(`/api/admin/reservations/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete reservation')
-      }
-
-      toast.success('Reservation deleted successfully')
-      fetchReservations()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to delete reservation')
-    } finally {
-      setIsProcessing(null)
-    }
+    deleteMutation.mutate(id)
   }
 
   const getStatusColor = (status: string) => {
@@ -164,6 +156,8 @@ export default function AdminReservationsPage() {
         return status
     }
   }
+
+  const isMutating = cancelMutation.isPending || deleteMutation.isPending
 
   const filteredReservations = reservations.filter((r) => {
     if (!searchQuery) return true
@@ -253,9 +247,7 @@ export default function AdminReservationsPage() {
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
           ) : filteredReservations.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              Aucune réservation trouvée
-            </p>
+            <p className="text-sm text-muted-foreground text-center py-8">Aucune réservation trouvée</p>
           ) : (
             <div className="overflow-x-auto">
               <Table>
@@ -274,9 +266,7 @@ export default function AdminReservationsPage() {
                 <TableBody>
                   {filteredReservations.map((reservation) => (
                     <TableRow key={reservation.id}>
-                      <TableCell>
-                        {new Date(reservation.date).toLocaleDateString('fr-FR')}
-                      </TableCell>
+                      <TableCell>{new Date(reservation.date).toLocaleDateString('fr-FR')}</TableCell>
                       <TableCell>
                         {reservation.startTime} - {reservation.endTime}
                       </TableCell>
@@ -320,10 +310,10 @@ export default function AdminReservationsPage() {
                               size="sm"
                               variant="ghost"
                               onClick={() => handleCancelReservation(reservation.id)}
-                              disabled={isProcessing === reservation.id}
+                              disabled={isMutating}
                               title="Annuler"
                             >
-                              {isProcessing === reservation.id ? (
+                              {cancelMutation.isPending && cancelMutation.variables === reservation.id ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
                               ) : (
                                 <XCircle className="h-4 w-4 text-yellow-600" />
@@ -334,10 +324,10 @@ export default function AdminReservationsPage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleDeleteReservation(reservation.id)}
-                            disabled={isProcessing === reservation.id}
+                            disabled={isMutating}
                             title="Supprimer"
                           >
-                            {isProcessing === reservation.id ? (
+                            {deleteMutation.isPending && deleteMutation.variables === reservation.id ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                               <Trash2 className="h-4 w-4 text-red-600" />

@@ -134,8 +134,8 @@ export default function UserBalancePage() {
 
       // Refresh data
       fetchData()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to submit top-up request')
+    } catch (error: unknown) {
+      toast.error((error as Error).message || 'Failed to submit top-up request')
     } finally {
       setIsUploading(false)
     }
@@ -233,7 +233,7 @@ export default function UserBalancePage() {
           <CardContent className="space-y-4">
             <div className="rounded-lg bg-secondary/50 p-4 space-y-2 text-sm">
               <p className="font-medium">Coordonnées Bancaires:</p>
-              <p>Banque: <span className="font-mono">BIAT</span></p>
+              <p>Banque: <span className="font-mono">ALBARID BANK</span></p>
               <p>RIB: <span className="font-mono">12345678901234567891</span></p>
               <p>Titulaire: <span className="font-mono">MSALLAH GARDEN</span></p>
             </div>
@@ -292,7 +292,7 @@ export default function UserBalancePage() {
             <div className="flex items-start gap-2 text-xs text-muted-foreground">
               <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
               <p>
-                Votre demande sera examinée par l'administration. Le solde sera ajouté après
+                Votre demande sera examinée par l&apos;administration. Le solde sera ajouté après
                 approbation de la preuve de paiement.
               </p>
             </div>

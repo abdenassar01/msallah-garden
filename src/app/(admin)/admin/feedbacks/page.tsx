@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { MessageSquare, Trash2, Reply, Loader2, AlertCircle, CheckCircle2, Clock } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface Feedback {
   id: string
@@ -41,10 +43,32 @@ interface Feedback {
   }
 }
 
+// Query keys factory
+const feedbackKeys = {
+  all: ['admin', 'feedbacks'] as const,
+  lists: (filters: Record<string, any>) => [...feedbackKeys.all, 'list', filters] as const,
+}
+
+// API functions
+async function fetchFeedbacks(filters: Record<string, any>): Promise<Feedback[]> {
+  const params = new URLSearchParams()
+  if (filters.status !== 'all') params.append('status', filters.status)
+  if (filters.type !== 'all') params.append('type', filters.type)
+  if (filters.priority !== 'all') params.append('priority', filters.priority)
+
+  return api.get<Feedback[]>(`/api/admin/feedback?${params.toString()}`)
+}
+
+async function updateFeedback(data: { id: string; adminResponse?: string; status?: string }) {
+  return api.put('/api/admin/feedback', data)
+}
+
+async function deleteFeedback(id: string) {
+  return api.delete(`/api/admin/feedback?id=${id}`)
+}
+
 export default function AdminFeedbacksPage() {
-  const [feedbacks, setFeedbacks] = useState<Feedback[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
+  const queryClient = useQueryClient()
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null)
   const [responseText, setResponseText] = useState('')
@@ -52,27 +76,52 @@ export default function AdminFeedbacksPage() {
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
 
-  useEffect(() => {
-    fetchFeedbacks()
-  }, [statusFilter, typeFilter, priorityFilter])
+  // Fetch feedbacks with React Query
+  const { data: feedbacks = [], isLoading } = useQuery({
+    queryKey: feedbackKeys.lists({ status: statusFilter, type: typeFilter, priority: priorityFilter }),
+    queryFn: () => fetchFeedbacks({ status: statusFilter, type: typeFilter, priority: priorityFilter }),
+  })
 
-  const fetchFeedbacks = async () => {
-    setIsLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (statusFilter !== 'all') params.append('status', statusFilter)
-      if (typeFilter !== 'all') params.append('type', typeFilter)
-      if (priorityFilter !== 'all') params.append('priority', priorityFilter)
+  // Respond mutation
+  const respondMutation = useMutation({
+    mutationFn: (data: { id: string; adminResponse: string }) => {
+      return updateFeedback({ id: data.id, adminResponse: data.adminResponse, status: 'IN_PROGRESS' })
+    },
+    onSuccess: () => {
+      toast.success('Response saved successfully')
+      setIsDialogOpen(false)
+      queryClient.invalidateQueries({ queryKey: feedbackKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to save response')
+    },
+  })
 
-      const response = await fetch(`/api/admin/feedback?${params.toString()}`)
-      const data = await response.json()
-      setFeedbacks(data)
-    } catch (error) {
-      toast.error('Failed to load feedbacks')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  // Status change mutation
+  const statusMutation = useMutation({
+    mutationFn: (data: { feedback: Feedback; newStatus: string }) => {
+      return updateFeedback({ id: data.feedback.id, status: data.newStatus })
+    },
+    onSuccess: () => {
+      toast.success('Status updated successfully')
+      queryClient.invalidateQueries({ queryKey: feedbackKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update status')
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteFeedback,
+    onSuccess: () => {
+      toast.success('Feedback deleted successfully')
+      queryClient.invalidateQueries({ queryKey: feedbackKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete feedback')
+    },
+  })
 
   const handleView = (feedback: Feedback) => {
     setSelectedFeedback(feedback)
@@ -80,75 +129,21 @@ export default function AdminFeedbacksPage() {
     setIsDialogOpen(true)
   }
 
-  const handleRespond = async () => {
+  const handleRespond = () => {
     if (!selectedFeedback) return
-
-    setIsSaving(true)
-    try {
-      const response = await fetch(`/api/admin/feedback`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: selectedFeedback.id,
-          adminResponse: responseText,
-          status: 'IN_PROGRESS',
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update feedback')
-      }
-
-      toast.success('Response saved successfully')
-      setIsDialogOpen(false)
-      fetchFeedbacks()
-    } catch (error) {
-      toast.error('Failed to save response')
-    } finally {
-      setIsSaving(false)
-    }
+    respondMutation.mutate({ id: selectedFeedback.id, adminResponse: responseText })
   }
 
-  const handleStatusChange = async (feedback: Feedback, newStatus: string) => {
-    try {
-      const response = await fetch(`/api/admin/feedback`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: feedback.id,
-          status: newStatus,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update status')
-      }
-
-      toast.success('Status updated successfully')
-      fetchFeedbacks()
-    } catch (error) {
-      toast.error('Failed to update status')
-    }
+  const handleStatusChange = (feedback: Feedback, newStatus: string) => {
+    statusMutation.mutate({ feedback, newStatus })
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this feedback?')) return
-
-    try {
-      const response = await fetch(`/api/admin/feedback?id=${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete feedback')
-      }
-
-      toast.success('Feedback deleted successfully')
-      fetchFeedbacks()
-    } catch (error) {
-      toast.error('Failed to delete feedback')
-    }
+    deleteMutation.mutate(id)
   }
+
+  const isMutating = respondMutation.isPending || statusMutation.isPending || deleteMutation.isPending
 
   const getStatusBadge = (status: string) => {
     const styles = {
@@ -333,6 +328,7 @@ export default function AdminFeedbacksPage() {
                       <Select
                         value={feedback.status}
                         onValueChange={(value) => handleStatusChange(feedback, value)}
+                        disabled={statusMutation.isPending}
                       >
                         <SelectTrigger className="w-32">
                           <SelectValue />
@@ -361,6 +357,7 @@ export default function AdminFeedbacksPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleDelete(feedback.id)}
+                          disabled={isMutating}
                         >
                           <Trash2 className="h-4 w-4 text-red-600" />
                         </Button>
@@ -456,8 +453,8 @@ export default function AdminFeedbacksPage() {
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
               Fermer
             </Button>
-            <Button onClick={handleRespond} disabled={isSaving}>
-              {isSaving ? (
+            <Button onClick={handleRespond} disabled={respondMutation.isPending}>
+              {respondMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Enregistrement...
