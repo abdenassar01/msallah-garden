@@ -21,6 +21,12 @@ import {
   MessageSquare,
   Settings,
   Clock,
+  DollarSign,
+  Scale,
+  Star,
+  Images,
+  List,
+  Mail,
 } from 'lucide-react'
 import { useState } from 'react'
 
@@ -30,10 +36,16 @@ const navItems = [
   { href: '/admin/reservations', icon: Calendar, label: 'Reservations' },
   { href: '/admin/courts', icon: Circle, label: 'Courts' },
   { href: '/admin/availability', icon: Clock, label: 'Availability' },
+  { href: '/admin/pricing', icon: DollarSign, label: 'Pricing' },
   { href: '/admin/equipment', icon: Package, label: 'Equipment' },
+  { href: '/admin/subscriptions', icon: CreditCard, label: 'Subscriptions' },
+  { href: '/admin/balance', icon: Scale, label: 'Balance' },
   { href: '/admin/content', icon: FileText, label: 'Content' },
   { href: '/admin/sports', icon: Trophy, label: 'Sports' },
-  { href: '/admin/subscriptions', icon: CreditCard, label: 'Subscriptions' },
+  { href: '/admin/testimonials', icon: Star, label: 'Testimonials' },
+  { href: '/admin/gallery', icon: Images, label: 'Gallery' },
+  { href: '/admin/rules', icon: List, label: 'Rules' },
+  { href: '/admin/contact-info', icon: Mail, label: 'Contact Info' },
   { href: '/admin/feedbacks', icon: MessageSquare, label: 'Feedbacks' },
   { href: '/admin/settings', icon: Settings, label: 'Settings' },
 ]

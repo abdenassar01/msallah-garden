@@ -348,7 +348,7 @@ export default function AdminCourtsPage() {
       </div>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle>
               {editingCourt ? 'Edit Court' : 'New Court'}

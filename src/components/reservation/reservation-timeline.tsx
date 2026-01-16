@@ -1,13 +1,21 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy, X } from 'lucide-react'
 import { format, addDays, subDays, startOfWeek, isSameDay } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
@@ -81,7 +89,7 @@ export function ReservationTimeline({
   const [isLoading, setIsLoading] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [selectedSlot, setSelectedSlot] = useState<ReservationSlot | null>(null)
-  const [notes, setNotes] = useState('')
+  const [isBookingDialogOpen, setIsBookingDialogOpen] = useState(false)
 
   // Player names
   const [playerNames, setPlayerNames] = useState(['', ''])
@@ -95,6 +103,9 @@ export function ReservationTimeline({
   const [wantCoach, setWantCoach] = useState(false)
   const [selectedCoach, setSelectedCoach] = useState<string | null>(null)
   const [availableCoaches, setAvailableCoaches] = useState<Coach[]>([])
+
+  // Notes
+  const [notes, setNotes] = useState('')
 
   const weekDates = Array.from({ length: DAYS_TO_SHOW }, (_, i) => addDays(weekStart, i))
 
@@ -201,16 +212,20 @@ export function ReservationTimeline({
     setWeekStart(newWeekStart)
   }
 
-  const handleSlotClick = (slot: ReservationSlot) => {
-    if (slot.status === 'AVAILABLE') {
-      setSelectedSlot(slot)
-      setNotes('')
-      setPlayerNames(['', ''])
-      setPlayerCount(2)
-      setSelectedEquipment({})
-      setWantCoach(false)
-      setSelectedCoach(null)
-    }
+  const openBookingDialog = (slot: ReservationSlot) => {
+    setSelectedSlot(slot)
+    setNotes('')
+    setPlayerNames(['', ''])
+    setPlayerCount(2)
+    setSelectedEquipment({})
+    setWantCoach(false)
+    setSelectedCoach(null)
+    setIsBookingDialogOpen(true)
+  }
+
+  const closeBookingDialog = () => {
+    setIsBookingDialogOpen(false)
+    setSelectedSlot(null)
   }
 
   const handleAddPlayer = () => {
@@ -235,7 +250,7 @@ export function ReservationTimeline({
   }
 
   const handleEquipmentChange = (equipmentId: string, quantity: number) => {
-    setSelectedEquipment(prev => {
+    setSelectedEquipment((prev) => {
       const newState = { ...prev }
       if (quantity > 0) {
         newState[equipmentId] = quantity
@@ -257,7 +272,7 @@ export function ReservationTimeline({
 
     // Equipment prices
     Object.entries(selectedEquipment).forEach(([equipmentId, quantity]) => {
-      const equipment = availableEquipment.find(e => e.id === equipmentId)
+      const equipment = availableEquipment.find((e) => e.id === equipmentId)
       if (equipment && quantity) {
         const price = isMember ? equipment.memberPrice : equipment.nonMemberPrice
         total += price * quantity
@@ -266,7 +281,7 @@ export function ReservationTimeline({
 
     // Coach price
     if (wantCoach && selectedCoach) {
-      const coach = availableCoaches.find(c => c.id === selectedCoach)
+      const coach = availableCoaches.find((c) => c.id === selectedCoach)
       if (coach) total += coach.price
     }
 
@@ -277,7 +292,7 @@ export function ReservationTimeline({
     if (!selectedSlot) return
 
     // Validate player names
-    const validPlayerNames = playerNames.filter(name => name.trim())
+    const validPlayerNames = playerNames.filter((name) => name.trim())
     if (validPlayerNames.length === 0) {
       toast.error('Veuillez entrer au moins un nom de joueur')
       return
@@ -286,7 +301,9 @@ export function ReservationTimeline({
     const total = calculateTotal()
 
     if (userBalance < total) {
-      toast.error(`Solde insuffisant. Requis: ${total.toFixed(2)}, Votre solde: ${userBalance.toFixed(2)}`)
+      toast.error(
+        `Solde insuffisant. Requis: ${total.toFixed(2)}, Votre solde: ${userBalance.toFixed(2)}`
+      )
       return
     }
 
@@ -317,13 +334,7 @@ export function ReservationTimeline({
       }
 
       toast.success('Réservation créée avec succès!')
-      setSelectedSlot(null)
-      setNotes('')
-      setPlayerNames(['', ''])
-      setPlayerCount(2)
-      setSelectedEquipment({})
-      setWantCoach(false)
-      setSelectedCoach(null)
+      closeBookingDialog()
       fetchTimelineData()
 
       if (onReservationCreated) {
@@ -354,7 +365,8 @@ export function ReservationTimeline({
                 Précédent
               </Button>
               <span className="text-sm font-medium px-4">
-                {format(weekStart, 'dd MMM', { locale: fr })} - {format(addDays(weekStart, DAYS_TO_SHOW - 1), 'dd MMM yyyy', { locale: fr })}
+                {format(weekStart, 'dd MMM', { locale: fr })} -{' '}
+                {format(addDays(weekStart, DAYS_TO_SHOW - 1), 'dd MMM yyyy', { locale: fr })}
               </span>
               <Button
                 variant="outline"
@@ -398,9 +410,7 @@ export function ReservationTimeline({
                 {/* Header Row - Dates */}
                 <thead>
                   <tr className="bg-muted/50">
-                    <th className="p-3 text-left font-medium text-sm border-r w-[140px]">
-                      Heure
-                    </th>
+                    <th className="p-3 text-left font-medium text-sm border-r w-[140px]">Heure</th>
                     {weekDates.map((date) => {
                       const dayName = format(date, 'EEE', { locale: fr })
                       const dayNum = format(date, 'dd')
@@ -465,7 +475,7 @@ export function ReservationTimeline({
                                 ? 'bg-red-100'
                                 : 'bg-white'
                             } transition-colors`}
-                            onClick={() => isAvailable && handleSlotClick(slotData)}
+                            onClick={() => isAvailable && openBookingDialog(slotData)}
                           >
                             <div className="h-12 flex items-center justify-center">
                               {isReserved && (
@@ -494,16 +504,19 @@ export function ReservationTimeline({
         </CardContent>
       </Card>
 
-      {/* Booking Modal */}
-      {selectedSlot && (
-        <Card className="border-primary">
-          <CardHeader>
-            <CardTitle>Détails de la Réservation</CardTitle>
-            <CardDescription>
-              {selectedCourt?.name} - {format(new Date(selectedSlot.date), 'dd MMM yyyy', { locale: fr })} de {selectedSlot.startTime} à {selectedSlot.endTime}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
+      {/* Booking Dialog */}
+      <Dialog open={isBookingDialogOpen} onOpenChange={setIsBookingDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Détails de la Réservation</DialogTitle>
+            <DialogDescription>
+              {selectedCourt?.name} -{' '}
+              {selectedSlot && format(new Date(selectedSlot.date), 'dd MMM yyyy', { locale: fr })} de{' '}
+              {selectedSlot?.startTime} à {selectedSlot?.endTime}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-4">
             {/* Player Names */}
             <div className="space-y-3">
               <div className="flex items-center gap-2">
@@ -530,12 +543,7 @@ export function ReservationTimeline({
                 </div>
               ))}
               {playerCount < 4 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleAddPlayer}
-                  className="w-full"
-                >
+                <Button type="button" variant="outline" onClick={handleAddPlayer} className="w-full">
                   <Plus className="h-4 w-4 mr-2" />
                   Ajouter un joueur
                 </Button>
@@ -557,7 +565,10 @@ export function ReservationTimeline({
                     const quantity = selectedEquipment[equipment.id] || 0
 
                     return (
-                      <div key={equipment.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div
+                        key={equipment.id}
+                        className="flex items-center justify-between p-3 border rounded-lg"
+                      >
                         <div>
                           <p className="font-medium">{equipment.name}</p>
                           <p className="text-sm text-muted-foreground">
@@ -569,7 +580,9 @@ export function ReservationTimeline({
                             type="button"
                             variant="outline"
                             size="icon"
-                            onClick={() => handleEquipmentChange(equipment.id, Math.max(0, quantity - 1))}
+                            onClick={() =>
+                              handleEquipmentChange(equipment.id, Math.max(0, quantity - 1))
+                            }
                             disabled={quantity === 0}
                           >
                             <Minus className="h-4 w-4" />
@@ -619,7 +632,10 @@ export function ReservationTimeline({
                   ) : (
                     <>
                       {availableCoaches.map((coach) => (
-                        <div key={coach.id} className="flex items-center justify-between p-3 border rounded-lg">
+                        <div
+                          key={coach.id}
+                          className="flex items-center justify-between p-3 border rounded-lg"
+                        >
                           <div>
                             <p className="font-medium">{coach.name}</p>
                             <p className="text-sm text-muted-foreground">{coach.price} DH</p>
@@ -663,34 +679,25 @@ export function ReservationTimeline({
                 <p className="text-2xl font-bold text-primary">{calculateTotal().toFixed(2)} DH</p>
               </div>
             </div>
+          </div>
 
-            {/* Actions */}
-            <div className="flex gap-3">
-              <Button
-                variant="outline"
-                onClick={() => setSelectedSlot(null)}
-                className="flex-1"
-              >
-                Annuler
-              </Button>
-              <Button
-                onClick={handleCreateReservation}
-                disabled={isCreating || userBalance < calculateTotal()}
-                className="flex-1"
-              >
-                {isCreating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Réservation...
-                  </>
-                ) : (
-                  'Confirmer la Réservation'
-                )}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+          <DialogFooter>
+            <Button variant="outline" onClick={closeBookingDialog} disabled={isCreating}>
+              Annuler
+            </Button>
+            <Button onClick={handleCreateReservation} disabled={isCreating || userBalance < calculateTotal()}>
+              {isCreating ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Réservation...
+                </>
+              ) : (
+                'Confirmer la Réservation'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Legend */}
       <div className="flex items-center justify-center gap-6 text-sm">

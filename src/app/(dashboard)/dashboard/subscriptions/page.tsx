@@ -79,8 +79,8 @@ export default function UserSubscriptionsPage() {
 
       toast.success('Subscription activated successfully!')
       fetchData()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to subscribe')
+    } catch (error: unknown) {
+      toast.error((error instanceof Error ? error.message : 'Failed to subscribe') || 'Failed to subscribe')
     } finally {
       setIsSubscribing(false)
     }

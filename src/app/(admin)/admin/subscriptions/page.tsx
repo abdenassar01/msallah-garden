@@ -206,8 +206,8 @@ export default function AdminSubscriptionsPage() {
 
       toast.success('Plan deleted successfully')
       fetchData()
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to delete plan')
+    } catch (error: unknown) {
+      toast.error((error instanceof Error ? error.message : 'Failed to delete plan') || 'Failed to delete plan')
     }
   }
 
