@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,14 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { Upload, Image as ImageIcon, Trash2, Eye, EyeOff, Loader2, Plus } from 'lucide-react'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { api } from '@/lib/api'
 
 interface GalleryImage {
   id: string
@@ -28,10 +22,37 @@ interface GalleryImage {
   createdAt: string
 }
 
+interface GalleryImagesResponse {
+  images: GalleryImage[]
+}
+
+// Query keys factory
+const galleryKeys = {
+  all: ['admin', 'gallery'] as const,
+  lists: (category: string) => [...galleryKeys.all, 'list', category] as const,
+}
+
+// API functions
+async function fetchGalleryImages(category: string): Promise<GalleryImage[]> {
+  const url = category ? `/api/admin/gallery?category=${category}` : '/api/admin/gallery'
+  const response = await api.get<GalleryImagesResponse>(url)
+  return response.images || []
+}
+
+async function uploadGalleryImage(data: FormData) {
+  return api.post('/api/admin/gallery/upload', data)
+}
+
+async function updateGalleryImage(id: string, data: Partial<GalleryImage>) {
+  return api.put(`/api/admin/gallery/${id}`, data)
+}
+
+async function deleteGalleryImage(id: string) {
+  return api.delete(`/api/admin/gallery/${id}`)
+}
+
 export default function AdminGalleryPage() {
-  const [images, setImages] = useState<GalleryImage[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isUploading, setIsUploading] = useState(false)
+  const queryClient = useQueryClient()
   const [filterCategory, setFilterCategory] = useState<string>('')
 
   // Form state
@@ -42,31 +63,58 @@ export default function AdminGalleryPage() {
   const [category, setCategory] = useState<'courts' | 'equipment' | 'action' | 'facility'>('courts')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    fetchImages()
-  }, [filterCategory])
+  // Fetch gallery images with React Query
+  const { data: images = [], isLoading } = useQuery({
+    queryKey: galleryKeys.lists(filterCategory),
+    queryFn: () => fetchGalleryImages(filterCategory),
+  })
 
-  const fetchImages = async () => {
-    setIsLoading(true)
-    try {
-      const url = filterCategory
-        ? `/api/admin/gallery?category=${filterCategory}`
-        : '/api/admin/gallery'
-      const response = await fetch(url)
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch gallery images')
+  // Upload mutation
+  const uploadMutation = useMutation({
+    mutationFn: uploadGalleryImage,
+    onSuccess: () => {
+      toast.success('Image uploaded successfully')
+      // Reset form
+      setFile(null)
+      setPreview(null)
+      setTitle('')
+      setDescription('')
+      setCategory('courts')
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
       }
+      queryClient.invalidateQueries({ queryKey: galleryKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to upload image')
+    },
+  })
 
-      const data = await response.json()
-      setImages(data.images || [])
-    } catch (error) {
-      console.error('Error fetching images:', error)
-      toast.error('Failed to load gallery images')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  // Toggle visibility mutation
+  const toggleMutation = useMutation({
+    mutationFn: (data: { id: string; visible: boolean }) => {
+      return updateGalleryImage(data.id, { isVisible: data.visible })
+    },
+    onSuccess: (_, variables) => {
+      toast.success(`Image ${variables.visible ? 'shown' : 'hidden'}`)
+      queryClient.invalidateQueries({ queryKey: galleryKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update image')
+    },
+  })
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteGalleryImage,
+    onSuccess: () => {
+      toast.success('Image deleted successfully')
+      queryClient.invalidateQueries({ queryKey: galleryKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete image')
+    },
+  })
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0]
@@ -92,91 +140,33 @@ export default function AdminGalleryPage() {
     reader.readAsDataURL(selectedFile)
   }
 
-  const handleUpload = async () => {
+  const handleUpload = () => {
     if (!file || !title || !category) {
       toast.error('Please fill all required fields')
       return
     }
 
-    setIsUploading(true)
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('title', title)
-      formData.append('description', description)
-      formData.append('category', category)
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('title', title)
+    formData.append('description', description)
+    formData.append('category', category)
 
-      const response = await fetch('/api/admin/gallery/upload', {
-        method: 'POST',
-        body: formData,
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to upload image')
-      }
-
-      toast.success('Image uploaded successfully')
-
-      // Reset form
-      setFile(null)
-      setPreview(null)
-      setTitle('')
-      setDescription('')
-      setCategory('courts')
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
-
-      fetchImages()
-    } catch (error) {
-      console.error('Error uploading image:', error)
-      toast.error('Failed to upload image')
-    } finally {
-      setIsUploading(false)
-    }
+    uploadMutation.mutate(formData)
   }
 
-  const handleToggleVisibility = async (id: string, visible: boolean) => {
-    try {
-      const response = await fetch(`/api/admin/gallery/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isVisible: visible }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update image')
-      }
-
-      toast.success(`Image ${visible ? 'shown' : 'hidden'}`)
-      fetchImages()
-    } catch (error) {
-      console.error('Error updating image:', error)
-      toast.error('Failed to update image')
-    }
+  const handleToggleVisibility = (id: string, visible: boolean) => {
+    toggleMutation.mutate({ id, visible })
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this image?')) {
       return
     }
-
-    try {
-      const response = await fetch(`/api/admin/gallery/${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete image')
-      }
-
-      toast.success('Image deleted successfully')
-      fetchImages()
-    } catch (error) {
-      console.error('Error deleting image:', error)
-      toast.error('Failed to delete image')
-    }
+    deleteMutation.mutate(id)
   }
+
+  const isMutating = uploadMutation.isPending || toggleMutation.isPending || deleteMutation.isPending
 
   return (
     <div className="space-y-6">
@@ -251,10 +241,10 @@ export default function AdminGalleryPage() {
 
             <Button
               onClick={handleUpload}
-              disabled={isUploading || !file || !title}
+              disabled={uploadMutation.isPending || !file || !title}
               className="w-full"
             >
-              {isUploading ? (
+              {uploadMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Upload en cours...
@@ -360,6 +350,7 @@ export default function AdminGalleryPage() {
                       size="icon-sm"
                       variant="secondary"
                       onClick={() => handleToggleVisibility(image.id, !image.isVisible)}
+                      disabled={isMutating}
                       title={image.isVisible ? 'Masquer' : 'Afficher'}
                     >
                       {image.isVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -368,6 +359,7 @@ export default function AdminGalleryPage() {
                       size="icon-sm"
                       variant="destructive"
                       onClick={() => handleDelete(image.id)}
+                      disabled={isMutating}
                       title="Supprimer"
                     >
                       <Trash2 className="h-4 w-4" />

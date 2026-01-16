@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +19,7 @@ import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy, X } from 'lucide-react'
 import { format, addDays, subDays, startOfWeek, isSameDay } from 'date-fns'
 import { fr } from 'date-fns/locale'
+import { api } from '@/lib/api'
 
 interface Court {
   id: string
@@ -77,17 +79,79 @@ const TIME_SLOTS = [
 
 const DAYS_TO_SHOW = 7
 
+// Query keys factories
+const courtKeys = {
+  all: ['courts'] as const,
+  lists: () => [...courtKeys.all, 'list'] as const,
+}
+
+const equipmentKeys = {
+  all: ['equipment'] as const,
+  lists: () => [...equipmentKeys.all, 'list'] as const,
+}
+
+const coachKeys = {
+  all: ['coaches'] as const,
+  lists: () => [...coachKeys.all, 'list'] as const,
+}
+
+const availabilityKeys = {
+  all: ['availability'] as const,
+  slot: (courtId: string, date: string, startTime: string, endTime: string) =>
+    [...availabilityKeys.all, 'slot', courtId, date, startTime, endTime] as const,
+}
+
+// API functions
+async function fetchCourts(): Promise<Court[]> {
+  const response = await api.get<{ courts: Court[] }>('/api/courts')
+  return response.courts || response || []
+}
+
+async function fetchEquipment(): Promise<Equipment[]> {
+  const response = await api.get<{ equipment: Equipment[] }>('/api/equipment')
+  return response.equipment || response || []
+}
+
+async function fetchCoaches(): Promise<Coach[]> {
+  try {
+    const response = await api.get<{ coaches: Coach[] }>('/api/coaches')
+    return response.coaches || response || []
+  } catch {
+    // Coaches endpoint might not exist yet
+    return []
+  }
+}
+
+async function fetchSlotAvailability(
+  date: string,
+  startTime: string,
+  endTime: string
+): Promise<{ availableCourts: Array<Court & { pricing?: ReservationSlot['pricing'] }> }> {
+  return api.get(`/api/courts/availability?date=${date}&startTime=${startTime}&endTime=${endTime}`)
+}
+
+async function createReservation(data: {
+  courtId: string
+  date: string
+  startTime: string
+  endTime: string
+  notes?: string
+  playerNames: string[]
+  equipmentIds?: Array<{ equipmentId: string; quantity: number }>
+  coachId?: string | null
+}): Promise<void> {
+  return api.post('/api/reservations', data)
+}
+
 export function ReservationTimeline({
   isMember = false,
   userBalance = 0,
   onReservationCreated,
 }: ReservationTimelineProps) {
-  const [courts, setCourts] = useState<Court[]>([])
+  const queryClient = useQueryClient()
   const [selectedCourt, setSelectedCourt] = useState<Court | null>(null)
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }))
   const [timelineData, setTimelineData] = useState<Record<string, ReservationSlot>>({})
-  const [isLoading, setIsLoading] = useState(false)
-  const [isCreating, setIsCreating] = useState(false)
   const [selectedSlot, setSelectedSlot] = useState<ReservationSlot | null>(null)
   const [isBookingDialogOpen, setIsBookingDialogOpen] = useState(false)
 
@@ -96,112 +160,109 @@ export function ReservationTimeline({
   const [playerCount, setPlayerCount] = useState(2)
 
   // Equipment selection
-  const [availableEquipment, setAvailableEquipment] = useState<Equipment[]>([])
   const [selectedEquipment, setSelectedEquipment] = useState<Record<string, number>>({})
 
   // Coach selection
   const [wantCoach, setWantCoach] = useState(false)
   const [selectedCoach, setSelectedCoach] = useState<string | null>(null)
-  const [availableCoaches, setAvailableCoaches] = useState<Coach[]>([])
 
   // Notes
   const [notes, setNotes] = useState('')
 
   const weekDates = Array.from({ length: DAYS_TO_SHOW }, (_, i) => addDays(weekStart, i))
 
-  useEffect(() => {
-    fetchCourts()
-  }, [])
+  // Fetch courts
+  const { data: courts = [] } = useQuery({
+    queryKey: courtKeys.lists(),
+    queryFn: fetchCourts,
+  })
 
+  // Auto-select first court when courts are loaded
+  useEffect(() => {
+    if (courts.length > 0 && !selectedCourt) {
+      setSelectedCourt(courts[0])
+    }
+  }, [courts, selectedCourt])
+
+  // Fetch equipment
+  const { data: availableEquipment = [] } = useQuery({
+    queryKey: equipmentKeys.lists(),
+    queryFn: fetchEquipment,
+  })
+
+  // Fetch coaches
+  const { data: availableCoaches = [] } = useQuery({
+    queryKey: coachKeys.lists(),
+    queryFn: fetchCoaches,
+  })
+
+  // Fetch timeline data when court or week changes
   useEffect(() => {
     if (selectedCourt) {
       fetchTimelineData()
     }
   }, [selectedCourt, weekStart])
 
-  useEffect(() => {
-    fetchEquipment()
-    fetchCoaches()
-  }, [])
-
-  const fetchCourts = async () => {
-    try {
-      const response = await fetch('/api/courts')
-      const data = await response.json()
-      setCourts(data.courts || data)
-      if (!selectedCourt && data.courts?.length > 0) {
-        setSelectedCourt(data.courts[0])
-      }
-    } catch (error) {
-      toast.error('Failed to load courts')
-    }
-  }
-
-  const fetchEquipment = async () => {
-    try {
-      const response = await fetch('/api/equipment')
-      const data = await response.json()
-      setAvailableEquipment(data.equipment || data)
-    } catch (error) {
-      console.error('Failed to load equipment')
-    }
-  }
-
-  const fetchCoaches = async () => {
-    try {
-      const response = await fetch('/api/coaches')
-      const data = await response.json()
-      setAvailableCoaches(data.coaches || [])
-    } catch (error) {
-      // Coaches endpoint might not exist yet
-      setAvailableCoaches([])
-    }
-  }
-
   const fetchTimelineData = async () => {
     if (!selectedCourt) return
 
-    setIsLoading(true)
-    try {
-      const dataMap: Record<string, ReservationSlot> = {}
+    const dataMap: Record<string, ReservationSlot> = {}
 
-      for (const date of weekDates) {
-        const dateStr = format(date, 'yyyy-MM-dd')
-        for (const slot of TIME_SLOTS) {
-          try {
-            const response = await fetch(
-              `/api/courts/availability?date=${dateStr}&startTime=${slot.start}&endTime=${slot.end}`
-            )
-            const data = await response.json()
-            const courtData = data.availableCourts?.find((c: Court) => c.id === selectedCourt.id)
+    // Fetch availability for all slots in parallel
+    const promises: Promise<void>[] = []
 
-            dataMap[`${dateStr}-${slot.start}`] = {
-              courtId: selectedCourt.id,
-              date: dateStr,
-              startTime: slot.start,
-              endTime: slot.end,
-              status: courtData ? 'AVAILABLE' : 'RESERVED',
-              pricing: courtData?.pricing,
+    for (const date of weekDates) {
+      const dateStr = format(date, 'yyyy-MM-dd')
+      for (const slot of TIME_SLOTS) {
+        promises.push(
+          (async () => {
+            try {
+              const data = await fetchSlotAvailability(dateStr, slot.start, slot.end)
+              const courtData = data.availableCourts?.find((c) => c.id === selectedCourt.id)
+
+              dataMap[`${dateStr}-${slot.start}`] = {
+                courtId: selectedCourt.id,
+                date: dateStr,
+                startTime: slot.start,
+                endTime: slot.end,
+                status: courtData ? 'AVAILABLE' : 'RESERVED',
+                pricing: courtData?.pricing,
+              }
+            } catch {
+              dataMap[`${dateStr}-${slot.start}`] = {
+                courtId: selectedCourt.id,
+                date: dateStr,
+                startTime: slot.start,
+                endTime: slot.end,
+                status: 'UNAVAILABLE',
+              }
             }
-          } catch {
-            dataMap[`${dateStr}-${slot.start}`] = {
-              courtId: selectedCourt.id,
-              date: dateStr,
-              startTime: slot.start,
-              endTime: slot.end,
-              status: 'UNAVAILABLE',
-            }
-          }
-        }
+          })()
+        )
       }
-
-      setTimelineData(dataMap)
-    } catch (error) {
-      toast.error('Failed to load availability')
-    } finally {
-      setIsLoading(false)
     }
+
+    await Promise.all(promises)
+    setTimelineData(dataMap)
   }
+
+  // Create reservation mutation
+  const createReservationMutation = useMutation({
+    mutationFn: createReservation,
+    onSuccess: () => {
+      toast.success('Réservation créée avec succès!')
+      closeBookingDialog()
+      fetchTimelineData()
+      queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
+
+      if (onReservationCreated) {
+        onReservationCreated()
+      }
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to create reservation')
+    },
+  })
 
   const handlePreviousWeek = () => {
     setWeekStart(subDays(weekStart, DAYS_TO_SHOW))
@@ -288,7 +349,7 @@ export function ReservationTimeline({
     return total
   }
 
-  const handleCreateReservation = async () => {
+  const handleCreateReservation = () => {
     if (!selectedSlot) return
 
     // Validate player names
@@ -307,44 +368,20 @@ export function ReservationTimeline({
       return
     }
 
-    setIsCreating(true)
-    try {
-      const equipmentIds = Object.entries(selectedEquipment)
-        .filter(([_, quantity]) => quantity && quantity > 0)
-        .map(([equipmentId, quantity]) => ({ equipmentId, quantity }))
+    const equipmentIds = Object.entries(selectedEquipment)
+      .filter(([_, quantity]) => quantity && quantity > 0)
+      .map(([equipmentId, quantity]) => ({ equipmentId, quantity }))
 
-      const response = await fetch('/api/reservations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          courtId: selectedCourt!.id,
-          date: selectedSlot.date,
-          startTime: selectedSlot.startTime,
-          endTime: selectedSlot.endTime,
-          notes: notes || undefined,
-          playerNames: validPlayerNames,
-          equipmentIds: equipmentIds.length > 0 ? equipmentIds : undefined,
-          coachId: wantCoach ? selectedCoach : undefined,
-        }),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to create reservation')
-      }
-
-      toast.success('Réservation créée avec succès!')
-      closeBookingDialog()
-      fetchTimelineData()
-
-      if (onReservationCreated) {
-        onReservationCreated()
-      }
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create reservation')
-    } finally {
-      setIsCreating(false)
-    }
+    createReservationMutation.mutate({
+      courtId: selectedCourt!.id,
+      date: selectedSlot.date,
+      startTime: selectedSlot.startTime,
+      endTime: selectedSlot.endTime,
+      notes: notes || undefined,
+      playerNames: validPlayerNames,
+      equipmentIds: equipmentIds.length > 0 ? equipmentIds : undefined,
+      coachId: wantCoach ? selectedCoach : undefined,
+    })
   }
 
   return (
@@ -355,12 +392,7 @@ export function ReservationTimeline({
           <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
             {/* Navigation */}
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handlePreviousWeek}
-                disabled={isLoading}
-              >
+              <Button variant="outline" size="sm" onClick={handlePreviousWeek}>
                 <ChevronLeft className="h-4 w-4" />
                 Précédent
               </Button>
@@ -368,12 +400,7 @@ export function ReservationTimeline({
                 {format(weekStart, 'dd MMM', { locale: fr })} -{' '}
                 {format(addDays(weekStart, DAYS_TO_SHOW - 1), 'dd MMM yyyy', { locale: fr })}
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleNextWeek}
-                disabled={isLoading}
-              >
+              <Button variant="outline" size="sm" onClick={handleNextWeek}>
                 Suivant
                 <ChevronRight className="h-4 w-4" />
               </Button>
@@ -400,7 +427,7 @@ export function ReservationTimeline({
       {/* Timeline Table */}
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          {isLoading ? (
+          {Object.keys(timelineData).length === 0 && selectedCourt ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
@@ -682,11 +709,14 @@ export function ReservationTimeline({
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={closeBookingDialog} disabled={isCreating}>
+            <Button variant="outline" onClick={closeBookingDialog} disabled={createReservationMutation.isPending}>
               Annuler
             </Button>
-            <Button onClick={handleCreateReservation} disabled={isCreating || userBalance < calculateTotal()}>
-              {isCreating ? (
+            <Button
+              onClick={handleCreateReservation}
+              disabled={createReservationMutation.isPending || userBalance < calculateTotal()}
+            >
+              {createReservationMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Réservation...

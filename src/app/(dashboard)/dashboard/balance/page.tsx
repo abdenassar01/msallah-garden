@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { api } from '@/lib/api'
 
 interface Transaction {
   id: string
@@ -25,42 +27,78 @@ interface Transaction {
   createdAt: string
 }
 
+interface BalanceResponse {
+  balance: number
+}
+
+interface TransactionsResponse {
+  transactions: Transaction[]
+}
+
+// Query keys factory
+const balanceKeys = {
+  all: ['balance'] as const,
+  transactions: () => [...balanceKeys.all, 'transactions'] as const,
+}
+
+// API functions
+async function fetchUserBalance(): Promise<BalanceResponse> {
+  return api.get<BalanceResponse>('/api/user/balance')
+}
+
+async function fetchTransactions(limit: number = 20): Promise<TransactionsResponse> {
+  return api.get<TransactionsResponse>('/api/user/balance/transactions', { limit })
+}
+
+async function submitTopUp(data: { amount: number; proofImage: string }) {
+  return api.post('/api/user/balance/topup', data)
+}
+
 export default function UserBalancePage() {
-  const [balance, setBalance] = useState(0)
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isUploading, setIsUploading] = useState(false)
+  const queryClient = useQueryClient()
   const [topUpAmount, setTopUpAmount] = useState('')
   const [proofImage, setProofImage] = useState<string | null>(null)
   const [proofPreview, setProofPreview] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    fetchData()
-  }, [])
+  // Fetch balance
+  const { data: balanceData, isLoading: isLoadingBalance } = useQuery({
+    queryKey: balanceKeys.all,
+    queryFn: fetchUserBalance,
+  })
 
-  const fetchData = async () => {
-    setIsLoading(true)
-    try {
-      // Fetch balance
-      const balanceResponse = await fetch('/api/user/balance')
-      if (balanceResponse.ok) {
-        const balanceData = await balanceResponse.json()
-        setBalance(balanceData.balance || 0)
+  // Fetch transactions
+  const { data: transactionsData, isLoading: isLoadingTransactions } = useQuery({
+    queryKey: balanceKeys.transactions(),
+    queryFn: () => fetchTransactions(20),
+  })
+
+  const balance = balanceData?.balance ?? 0
+  const transactions = transactionsData?.transactions ?? []
+  const isLoading = isLoadingBalance || isLoadingTransactions
+
+  // Top-up mutation
+  const topUpMutation = useMutation({
+    mutationFn: submitTopUp,
+    onSuccess: () => {
+      toast.success('Top-up request submitted successfully. Wait for admin approval.')
+
+      // Reset form
+      setTopUpAmount('')
+      setProofImage(null)
+      setProofPreview(null)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
       }
 
-      // Fetch transactions
-      const transactionsResponse = await fetch('/api/user/balance/transactions?limit=20')
-      if (transactionsResponse.ok) {
-        const transactionsData = await transactionsResponse.json()
-        setTransactions(transactionsData.transactions || [])
-      }
-    } catch (error) {
-      console.error('Error fetching data:', error)
-    } finally {
-      setIsLoading(false)
-    }
-  }
+      // Invalidate queries to refetch data
+      queryClient.invalidateQueries({ queryKey: balanceKeys.all })
+      queryClient.invalidateQueries({ queryKey: balanceKeys.transactions() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to submit top-up request')
+    },
+  })
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -88,7 +126,7 @@ export default function UserBalancePage() {
     reader.readAsDataURL(file)
   }
 
-  const handleSubmitTopUp = async () => {
+  const handleSubmitTopUp = () => {
     const amount = parseFloat(topUpAmount)
 
     if (!amount || amount <= 0) {
@@ -106,39 +144,7 @@ export default function UserBalancePage() {
       return
     }
 
-    setIsUploading(true)
-    try {
-      const response = await fetch('/api/user/balance/topup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount,
-          proofImage,
-        }),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to submit top-up request')
-      }
-
-      toast.success('Top-up request submitted successfully. Wait for admin approval.')
-
-      // Reset form
-      setTopUpAmount('')
-      setProofImage(null)
-      setProofPreview(null)
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
-
-      // Refresh data
-      fetchData()
-    } catch (error: unknown) {
-      toast.error((error as Error).message || 'Failed to submit top-up request')
-    } finally {
-      setIsUploading(false)
-    }
+    topUpMutation.mutate({ amount, proofImage })
   }
 
   const getTypeLabel = (type: string) => {
@@ -273,10 +279,10 @@ export default function UserBalancePage() {
 
             <Button
               onClick={handleSubmitTopUp}
-              disabled={isUploading || !topUpAmount || !proofImage}
+              disabled={topUpMutation.isPending || !topUpAmount || !proofImage}
               className="w-full"
             >
-              {isUploading ? (
+              {topUpMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Soumission en cours...

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { Settings, Save, Loader2, Phone, MapPin, Clock, Mail, Facebook, Instagram } from 'lucide-react'
+import { api } from '@/lib/api'
 
 interface SiteConfig {
   contact_phone?: string
@@ -21,67 +23,63 @@ interface SiteConfig {
   working_hours_sunday?: string
 }
 
+// Query keys factory
+const configKeys = {
+  all: ['admin', 'config'] as const,
+  current: () => [...configKeys.all, 'current'] as const,
+}
+
+// API functions
+async function fetchConfig(): Promise<SiteConfig> {
+  return api.get<SiteConfig>('/api/admin/config')
+}
+
+async function saveConfigToServer(configs: Array<{ key: string; value: string; type: string }>): Promise<void> {
+  await api.post('/api/admin/config', { configs })
+}
+
 export default function AdminSettingsPage() {
-  const [config, setConfig] = useState<SiteConfig>({})
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
+  const queryClient = useQueryClient()
 
-  useEffect(() => {
-    fetchConfig()
-  }, [])
+  // Fetch config with React Query
+  const { data: config = {}, isLoading } = useQuery({
+    queryKey: configKeys.current(),
+    queryFn: fetchConfig,
+  })
 
-  const fetchConfig = async () => {
-    setIsLoading(true)
-    try {
-      const response = await fetch('/api/admin/config')
-      if (response.ok) {
-        const data = await response.json()
-        setConfig(data)
-      }
-    } catch (error) {
-      console.error('Error fetching config:', error)
-      toast.error('Failed to load settings')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleSave = async () => {
-    setIsSaving(true)
-    try {
-      const response = await fetch('/api/admin/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          configs: [
-            { key: 'contact_phone', value: config.contact_phone || '', type: 'text' },
-            { key: 'contact_address', value: config.contact_address || '', type: 'text' },
-            { key: 'contact_email', value: config.contact_email || '', type: 'text' },
-            { key: 'contact_hours', value: config.contact_hours || '', type: 'text' },
-            { key: 'social_facebook', value: config.social_facebook || '', type: 'text' },
-            { key: 'social_instagram', value: config.social_instagram || '', type: 'text' },
-            { key: 'working_hours_weekdays', value: config.working_hours_weekdays || '', type: 'text' },
-            { key: 'working_hours_saturday', value: config.working_hours_saturday || '', type: 'text' },
-            { key: 'working_hours_sunday', value: config.working_hours_sunday || '', type: 'text' },
-          ],
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to save settings')
-      }
-
+  // Save mutation
+  const saveMutation = useMutation({
+    mutationFn: async (config: SiteConfig) => {
+      await saveConfigToServer([
+        { key: 'contact_phone', value: config.contact_phone || '', type: 'text' },
+        { key: 'contact_address', value: config.contact_address || '', type: 'text' },
+        { key: 'contact_email', value: config.contact_email || '', type: 'text' },
+        { key: 'contact_hours', value: config.contact_hours || '', type: 'text' },
+        { key: 'social_facebook', value: config.social_facebook || '', type: 'text' },
+        { key: 'social_instagram', value: config.social_instagram || '', type: 'text' },
+        { key: 'working_hours_weekdays', value: config.working_hours_weekdays || '', type: 'text' },
+        { key: 'working_hours_saturday', value: config.working_hours_saturday || '', type: 'text' },
+        { key: 'working_hours_sunday', value: config.working_hours_sunday || '', type: 'text' },
+      ])
+    },
+    onSuccess: () => {
       toast.success('Settings saved successfully')
-    } catch (error) {
-      console.error('Error saving config:', error)
-      toast.error('Failed to save settings')
-    } finally {
-      setIsSaving(false)
-    }
+      queryClient.invalidateQueries({ queryKey: configKeys.current() })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to save settings')
+    },
+  })
+
+  const handleSave = () => {
+    saveMutation.mutate(config)
   }
 
   const updateConfig = (key: keyof SiteConfig, value: string) => {
-    setConfig((prev) => ({ ...prev, [key]: value }))
+    queryClient.setQueryData<SiteConfig>(configKeys.current(), (prev) => ({
+      ...prev,
+      [key]: value,
+    }))
   }
 
   if (isLoading) {
@@ -230,10 +228,10 @@ export default function AdminSettingsPage() {
       <div className="flex justify-end">
         <Button
           onClick={handleSave}
-          disabled={isSaving}
+          disabled={saveMutation.isPending}
           size="lg"
         >
-          {isSaving ? (
+          {saveMutation.isPending ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Enregistrement...

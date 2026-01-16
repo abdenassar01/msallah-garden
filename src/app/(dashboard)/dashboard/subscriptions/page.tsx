@@ -1,11 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { CreditCard, CheckCircle, Loader2, Crown, Sparkles, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { api } from '@/lib/api'
 
 interface SubscriptionPlan {
   id: string
@@ -29,105 +31,123 @@ interface UserSubscription {
   plan: SubscriptionPlan
 }
 
+interface UserBalanceResponse {
+  balance: number
+}
+
+interface MySubscriptionResponse {
+  subscription: UserSubscription | null
+}
+
+// Query keys factory
+const subscriptionKeys = {
+  all: ['subscriptions'] as const,
+  plans: () => [...subscriptionKeys.all, 'plans'] as const,
+  my: () => [...subscriptionKeys.all, 'my'] as const,
+}
+
+const balanceKeys = {
+  all: ['balance'] as const,
+}
+
+// API functions
+async function fetchSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+  return api.get<SubscriptionPlan[]>('/api/subscriptions/plans')
+}
+
+async function fetchMySubscription(): Promise<MySubscriptionResponse> {
+  return api.get<MySubscriptionResponse>('/api/subscriptions/my')
+}
+
+async function fetchUserBalance(): Promise<UserBalanceResponse> {
+  return api.get<UserBalanceResponse>('/api/user/balance')
+}
+
+async function subscribeToPlan(planId: string) {
+  return api.post('/api/subscriptions/subscribe', { planId })
+}
+
+async function cancelSubscription() {
+  return api.delete('/api/subscriptions/my')
+}
+
+async function updateSubscriptionAutoRenew(autoRenew: boolean) {
+  return api.put('/api/subscriptions/my', { autoRenew })
+}
+
 export default function UserSubscriptionsPage() {
-  const [plans, setPlans] = useState<SubscriptionPlan[]>([])
-  const [userSubscription, setUserSubscription] = useState<UserSubscription | null>(null)
-  const [userBalance, setUserBalance] = useState(0)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSubscribing, setIsSubscribing] = useState(false)
-  const [isCancelling, setIsCancelling] = useState(false)
+  const queryClient = useQueryClient()
 
-  useEffect(() => {
-    fetchData()
-  }, [])
+  // Fetch all data with React Query
+  const { data: plans = [], isLoading: isLoadingPlans } = useQuery({
+    queryKey: subscriptionKeys.plans(),
+    queryFn: fetchSubscriptionPlans,
+  })
 
-  const fetchData = async () => {
-    setIsLoading(true)
-    try {
-      const [plansRes, subRes, balanceRes] = await Promise.all([
-        fetch('/api/subscriptions/plans'),
-        fetch('/api/subscriptions/my'),
-        fetch('/api/user/balance'),
-      ])
+  const { data: subscriptionData, isLoading: isLoadingSubscription } = useQuery({
+    queryKey: subscriptionKeys.my(),
+    queryFn: fetchMySubscription,
+  })
 
-      const plansData = await plansRes.json()
-      const subData = await subRes.json()
-      const balanceData = await balanceRes.json()
+  const { data: balanceData, isLoading: isLoadingBalance } = useQuery({
+    queryKey: balanceKeys.all,
+    queryFn: fetchUserBalance,
+  })
 
-      setPlans(plansData)
-      setUserSubscription(subData.subscription)
-      setUserBalance(balanceData.balance || 0)
-    } catch (error) {
-      toast.error('Failed to load subscription data')
-    } finally {
-      setIsLoading(false)
-    }
-  }
+  const userSubscription = subscriptionData?.subscription ?? null
+  const userBalance = balanceData?.balance ?? 0
+  const isLoading = isLoadingPlans || isLoadingSubscription || isLoadingBalance
 
-  const handleSubscribe = async (planId: string) => {
-    setIsSubscribing(true)
-    try {
-      const response = await fetch('/api/subscriptions/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId }),
-      })
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Failed to subscribe')
-      }
-
+  // Subscribe mutation
+  const subscribeMutation = useMutation({
+    mutationFn: subscribeToPlan,
+    onSuccess: () => {
       toast.success('Subscription activated successfully!')
-      fetchData()
-    } catch (error: unknown) {
-      toast.error((error instanceof Error ? error.message : 'Failed to subscribe') || 'Failed to subscribe')
-    } finally {
-      setIsSubscribing(false)
-    }
-  }
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.all })
+      queryClient.invalidateQueries({ queryKey: balanceKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to subscribe')
+    },
+  })
 
-  const handleCancelSubscription = async () => {
-    if (!confirm('Are you sure you want to cancel your subscription?')) return
-
-    setIsCancelling(true)
-    try {
-      const response = await fetch('/api/subscriptions/my', {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to cancel subscription')
-      }
-
+  // Cancel subscription mutation
+  const cancelMutation = useMutation({
+    mutationFn: cancelSubscription,
+    onSuccess: () => {
       toast.success('Subscription cancelled successfully')
-      fetchData()
-    } catch (error) {
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.all })
+      queryClient.invalidateQueries({ queryKey: balanceKeys.all })
+    },
+    onError: () => {
       toast.error('Failed to cancel subscription')
-    } finally {
-      setIsCancelling(false)
-    }
+    },
+  })
+
+  // Toggle auto-renew mutation
+  const autoRenewMutation = useMutation({
+    mutationFn: (autoRenew: boolean) => updateSubscriptionAutoRenew(autoRenew),
+    onSuccess: () => {
+      toast.success('Auto-renew updated successfully')
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.my() })
+    },
+    onError: () => {
+      toast.error('Failed to update auto-renew')
+    },
+  })
+
+  const handleSubscribe = (planId: string) => {
+    subscribeMutation.mutate(planId)
   }
 
-  const handleToggleAutoRenew = async () => {
+  const handleCancelSubscription = () => {
+    if (!confirm('Are you sure you want to cancel your subscription?')) return
+    cancelMutation.mutate()
+  }
+
+  const handleToggleAutoRenew = () => {
     if (!userSubscription) return
-
-    try {
-      const response = await fetch('/api/subscriptions/my', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ autoRenew: !userSubscription.autoRenew }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update subscription')
-      }
-
-      toast.success('Auto-renew updated successfully')
-      fetchData()
-    } catch (error) {
-      toast.error('Failed to update auto-renew')
-    }
+    autoRenewMutation.mutate(!userSubscription.autoRenew)
   }
 
   const formatPrice = (price: number) => {
@@ -204,15 +224,23 @@ export default function UserSubscriptionsPage() {
               <Button
                 variant="outline"
                 onClick={handleToggleAutoRenew}
+                disabled={autoRenewMutation.isPending}
               >
-                {userSubscription.autoRenew ? 'Désactiver' : 'Activer'} le renouvellement automatique
+                {autoRenewMutation.isPending ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Mise à jour...
+                  </>
+                ) : (
+                  `${userSubscription.autoRenew ? 'Désactiver' : 'Activer'} le renouvellement automatique`
+                )}
               </Button>
               <Button
                 variant="destructive"
                 onClick={handleCancelSubscription}
-                disabled={isCancelling}
+                disabled={cancelMutation.isPending}
               >
-                {isCancelling ? (
+                {cancelMutation.isPending ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Annulation...
@@ -319,13 +347,13 @@ export default function UserSubscriptionsPage() {
                   <Button
                     className="w-full"
                     onClick={() => handleSubscribe(plan.id)}
-                    disabled={isCurrentPlan || isSubscribing || !canAfford}
+                    disabled={isCurrentPlan || subscribeMutation.isPending || !canAfford}
                   >
                     {isCurrentPlan ? (
                       'Actif'
                     ) : !canAfford ? (
                       'Solde insuffisant'
-                    ) : isSubscribing ? (
+                    ) : subscribeMutation.isPending ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         Souscription...

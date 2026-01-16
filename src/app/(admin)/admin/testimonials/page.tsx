@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
@@ -13,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { api } from '@/lib/api'
 
 interface Testimonial {
   id: string
@@ -33,113 +35,103 @@ interface Testimonial {
   }
 }
 
+interface TestimonialsResponse {
+  testimonials: Testimonial[]
+}
+
+// Query keys factory
+const testimonialKeys = {
+  all: ['admin', 'testimonials'] as const,
+  lists: (status: string) => [...testimonialKeys.all, 'list', status] as const,
+}
+
+// API functions
+async function fetchTestimonials(filterStatus: string): Promise<Testimonial[]> {
+  const status = filterStatus === 'pending' ? 'pending' : filterStatus === 'approved' ? 'approved' : ''
+  const response = await api.get<TestimonialsResponse>(
+    `/api/admin/testimonials?status=${status}&limit=50`
+  )
+  return response.testimonials || []
+}
+
+async function updateTestimonial(data: { id: string; isApproved?: boolean; isVisible?: boolean }) {
+  return api.put('/api/admin/testimonials', data)
+}
+
+async function deleteTestimonial(id: string) {
+  return api.delete(`/api/admin/testimonials?id=${id}`)
+}
+
 export default function AdminTestimonialsPage() {
-  const [testimonials, setTestimonials] = useState<Testimonial[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const queryClient = useQueryClient()
   const [filterStatus, setFilterStatus] = useState<string>('pending')
-  const [isProcessing, setIsProcessing] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchTestimonials()
-  }, [filterStatus])
+  // Fetch testimonials with React Query
+  const { data: testimonials = [], isLoading } = useQuery({
+    queryKey: testimonialKeys.lists(filterStatus),
+    queryFn: () => fetchTestimonials(filterStatus),
+  })
 
-  const fetchTestimonials = async () => {
-    setIsLoading(true)
-    try {
-      const status = filterStatus === 'pending' ? 'pending' : filterStatus === 'approved' ? 'approved' : ''
-      const response = await fetch(`/api/admin/testimonials?status=${status}&limit=50`)
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch testimonials')
-      }
-
-      const data = await response.json()
-      setTestimonials(data.testimonials || [])
-    } catch (error) {
-      console.error('Error fetching testimonials:', error)
-      toast.error('Failed to load testimonials')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  const handleApprove = async (id: string, approved: boolean) => {
-    setIsProcessing(id)
-    try {
-      const response = await fetch('/api/admin/testimonials', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id,
-          isApproved: approved,
-          isVisible: approved,
-        }),
+  // Approve/Unapprove mutation
+  const approveMutation = useMutation({
+    mutationFn: (data: { id: string; approved: boolean }) => {
+      return updateTestimonial({
+        id: data.id,
+        isApproved: data.approved,
+        isVisible: data.approved,
       })
+    },
+    onSuccess: (_, variables) => {
+      toast.success(`Testimonial ${variables.approved ? 'approved' : 'unapproved'} successfully`)
+      queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update testimonial')
+    },
+  })
 
-      if (!response.ok) {
-        throw new Error('Failed to update testimonial')
-      }
+  // Toggle visibility mutation
+  const visibilityMutation = useMutation({
+    mutationFn: (data: { id: string; visible: boolean }) => {
+      return updateTestimonial({ id: data.id, isVisible: data.visible })
+    },
+    onSuccess: (_, variables) => {
+      toast.success(`Testimonial ${variables.visible ? 'shown' : 'hidden'} successfully`)
+      queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to update testimonial')
+    },
+  })
 
-      toast.success(`Testimonial ${approved ? 'approved' : 'unapproved'} successfully`)
-      fetchTestimonials()
-    } catch (error) {
-      console.error('Error updating testimonial:', error)
-      toast.error('Failed to update testimonial')
-    } finally {
-      setIsProcessing(null)
-    }
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: deleteTestimonial,
+    onSuccess: () => {
+      toast.success('Testimonial deleted successfully')
+      queryClient.invalidateQueries({ queryKey: testimonialKeys.all })
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Failed to delete testimonial')
+    },
+  })
+
+  const handleApprove = (id: string, approved: boolean) => {
+    approveMutation.mutate({ id, approved })
   }
 
-  const handleToggleVisibility = async (id: string, visible: boolean) => {
-    setIsProcessing(id)
-    try {
-      const response = await fetch('/api/admin/testimonials', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id,
-          isVisible: visible,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to update testimonial')
-      }
-
-      toast.success(`Testimonial ${visible ? 'shown' : 'hidden'} successfully`)
-      fetchTestimonials()
-    } catch (error) {
-      console.error('Error updating testimonial:', error)
-      toast.error('Failed to update testimonial')
-    } finally {
-      setIsProcessing(null)
-    }
+  const handleToggleVisibility = (id: string, visible: boolean) => {
+    visibilityMutation.mutate({ id, visible })
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm('Are you sure you want to delete this testimonial?')) {
       return
     }
-
-    setIsProcessing(id)
-    try {
-      const response = await fetch(`/api/admin/testimonials?id=${id}`, {
-        method: 'DELETE',
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to delete testimonial')
-      }
-
-      toast.success('Testimonial deleted successfully')
-      fetchTestimonials()
-    } catch (error) {
-      console.error('Error deleting testimonial:', error)
-      toast.error('Failed to delete testimonial')
-    } finally {
-      setIsProcessing(null)
-    }
+    deleteMutation.mutate(id)
   }
+
+  const isMutating = approveMutation.isPending || visibilityMutation.isPending || deleteMutation.isPending
 
   const renderStars = (rating: number) => {
     return (
@@ -267,10 +259,10 @@ export default function AdminTestimonialsPage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleApprove(testimonial.id, true)}
-                            disabled={isProcessing === testimonial.id}
+                            disabled={isMutating}
                             title="Approuver"
                           >
-                            {isProcessing === testimonial.id ? (
+                            {approveMutation.isPending ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                               <CheckCircle className="h-4 w-4 text-green-600" />
@@ -283,7 +275,7 @@ export default function AdminTestimonialsPage() {
                               size="sm"
                               variant="ghost"
                               onClick={() => handleToggleVisibility(testimonial.id, !testimonial.isVisible)}
-                              disabled={isProcessing === testimonial.id}
+                              disabled={isMutating}
                               title={testimonial.isVisible ? 'Masquer' : 'Afficher'}
                             >
                               {testimonial.isVisible ? (
@@ -296,7 +288,7 @@ export default function AdminTestimonialsPage() {
                               size="sm"
                               variant="ghost"
                               onClick={() => handleApprove(testimonial.id, false)}
-                              disabled={isProcessing === testimonial.id}
+                              disabled={isMutating}
                               title="Désapprouver"
                             >
                               <XCircle className="h-4 w-4 text-yellow-600" />
@@ -307,7 +299,7 @@ export default function AdminTestimonialsPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => handleDelete(testimonial.id)}
-                          disabled={isProcessing === testimonial.id}
+                          disabled={isMutating}
                           title="Supprimer"
                         >
                           <Trash2 className="h-4 w-4 text-red-600" />
