@@ -29,10 +29,12 @@ export default function LoginPage() {
 
       if (result?.error) {
         toast.error('Invalid email or password')
-      } else {
+      } else if (result?.ok) {
         toast.success('Logged in successfully')
-        router.push('/dashboard')
-        router.refresh()
+        // Use window.location for a hard redirect to ensure session is loaded
+        window.location.href = '/dashboard'
+      } else {
+        toast.error('Something went wrong')
       }
     } catch (error) {
       toast.error('Something went wrong')
