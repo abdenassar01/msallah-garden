@@ -64,7 +64,8 @@ const config = {
   session: {
     strategy: 'jwt' as const
   },
-  secret: process.env.NEXTAUTH_SECRET
+  secret: process.env.NEXTAUTH_SECRET,
+  trustHost: true
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth(config)
