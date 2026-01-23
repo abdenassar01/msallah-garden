@@ -81,7 +81,7 @@ export default function AdminContactInfoPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Gestion des Contacts</h1>
-          <p className="text-muted-foreground">Manage club contact information</p>
+          <p className="text-muted-foreground">Gérer les informations de contact du club</p>
         </div>
         <Button
           onClick={() => form.handleSubmit()}
@@ -90,12 +90,12 @@ export default function AdminContactInfoPage() {
           {updateContactInfo.isPending ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Saving...
+              Enregistrement...
             </>
           ) : (
             <>
               <Save className="mr-2 h-4 w-4" />
-              Save Changes
+              Enregistrer les Modifications
             </>
           )}
         </Button>
@@ -118,16 +118,16 @@ export default function AdminContactInfoPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Phone className="h-5 w-5 text-primary" />
-                Contact Information
+                Informations de Contact
               </CardTitle>
-              <CardDescription>Primary contact details for the club</CardDescription>
+              <CardDescription>Coordonnées principales pour le club</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <form.Field
                 name="phonePrimary"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Primary Phone *</Label>
+                    <Label htmlFor={field.name}>Téléphone Principal *</Label>
                     <Input
                       id={field.name}
                       placeholder="06 66 27 75 13"
@@ -143,7 +143,7 @@ export default function AdminContactInfoPage() {
                 name="phoneSecondary"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Secondary Phone</Label>
+                    <Label htmlFor={field.name}>Téléphone Secondaire</Label>
                     <Input
                       id={field.name}
                       placeholder="06 61 07 37 44"
@@ -159,11 +159,11 @@ export default function AdminContactInfoPage() {
                 name="emailPrimary"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Primary Email *</Label>
+                    <Label htmlFor={field.name}>Email Principal *</Label>
                     <Input
                       id={field.name}
                       type="email"
-                      placeholder="contact@example.com"
+                      placeholder="contact@exemple.com"
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -176,11 +176,11 @@ export default function AdminContactInfoPage() {
                 name="emailSecondary"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Secondary Email</Label>
+                    <Label htmlFor={field.name}>Email Secondaire</Label>
                     <Input
                       id={field.name}
                       type="email"
-                      placeholder="info@example.com"
+                      placeholder="info@exemple.com"
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -193,7 +193,7 @@ export default function AdminContactInfoPage() {
                 name="website"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Website</Label>
+                    <Label htmlFor={field.name}>Site Web</Label>
                     <Input
                       id={field.name}
                       type="url"
@@ -213,16 +213,16 @@ export default function AdminContactInfoPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <MapPin className="h-5 w-5 text-primary" />
-                Address & Hours
+                Adresse et Horaires
               </CardTitle>
-              <CardDescription>Location and operating hours</CardDescription>
+              <CardDescription>Emplacement et heures d'ouverture</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <form.Field
                 name="address"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Address *</Label>
+                    <Label htmlFor={field.name}>Adresse *</Label>
                     <Textarea
                       id={field.name}
                       placeholder="29 Av. Belgique, Tanger"
@@ -239,17 +239,17 @@ export default function AdminContactInfoPage() {
                 name="workingHours"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Working Hours</Label>
+                    <Label htmlFor={field.name}>Heures d'Ouverture</Label>
                     <Textarea
                       id={field.name}
-                      placeholder="Mon-Fri: 8:00 - 20:00&#10;Sat-Sun: 9:00 - 18:00"
+                      placeholder="Lun-Ven : 8h00 - 20h00&#10;Sam-Dim : 9h00 - 18h00"
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onChange={(e) => field.handleChange(e.target.value)}
                       rows={4}
                     />
                     <p className="text-xs text-muted-foreground">
-                      Enter hours in any format. Each line will be displayed separately.
+                      Entrez les horaires dans n'importe quel format. Chaque ligne sera affichée séparément.
                     </p>
                   </div>
                 )}
@@ -262,9 +262,9 @@ export default function AdminContactInfoPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Globe className="h-5 w-5 text-primary" />
-                Social Media Links
+                Réseaux Sociaux
               </CardTitle>
-              <CardDescription>Connect with your community on social platforms</CardDescription>
+              <CardDescription>Restez connecté avec votre communauté sur les réseaux sociaux</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid md:grid-cols-3 gap-4">

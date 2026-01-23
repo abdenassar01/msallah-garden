@@ -135,7 +135,7 @@ export default function AdminEquipmentPage() {
       })
 
       if (!response.ok) {
-        throw new Error('Failed to upload image')
+        throw new Error('Échec du téléchargement de l\'image')
       }
 
       const data = await response.json()
@@ -143,7 +143,7 @@ export default function AdminEquipmentPage() {
       setImagePreview(data.url)
       setImageFile(file)
     } catch (error) {
-      console.error('Error uploading image:', error)
+      console.error('Erreur lors du téléchargement de l\'image:', error)
     } finally {
       setIsUploading(false)
     }
@@ -166,7 +166,7 @@ export default function AdminEquipmentPage() {
   }
 
   const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete ${name}?`)) {
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer ${name} ?`)) {
       return
     }
     deleteEquipment.mutate(id)
@@ -221,11 +221,11 @@ export default function AdminEquipmentPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Gestion des Équipements</h1>
-          <p className="text-muted-foreground">Manage rental equipment and stock</p>
+          <p className="text-muted-foreground">Gérer les équipements de location et le stock</p>
         </div>
         <Button onClick={handleCreate}>
           <Plus className="h-4 w-4 mr-2" />
-          Add Equipment
+          Ajouter un Équipement
         </Button>
       </div>
 
@@ -237,9 +237,9 @@ export default function AdminEquipmentPage() {
         ) : equipment.length === 0 ? (
           <div className="col-span-full text-center py-12">
             <Package className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-            <p className="text-muted-foreground">No equipment in inventory yet</p>
+            <p className="text-muted-foreground">Aucun équipement dans l'inventaire</p>
             <p className="text-sm text-muted-foreground mt-2">
-              Add your first equipment to get started
+              Ajoutez votre premier équipement pour commencer
             </p>
           </div>
         ) : (
@@ -277,7 +277,7 @@ export default function AdminEquipmentPage() {
                       size="sm"
                       variant="ghost"
                       onClick={() => handleToggleAvailability(item)}
-                      title={item.availableQuantity > 0 ? 'Disable' : 'Enable'}
+                      title={item.availableQuantity > 0 ? 'Désactiver' : 'Activer'}
                     >
                       {item.availableQuantity > 0 ? (
                         <EyeOff className="h-4 w-4 text-muted-foreground" />
@@ -317,7 +317,7 @@ export default function AdminEquipmentPage() {
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
-                    {item.availableQuantity}/{item.totalQuantity} available
+                    {item.availableQuantity}/{item.totalQuantity} disponible(s)
                   </span>
                   <span
                     className={`rounded-full px-2 py-1 text-xs ${
@@ -326,11 +326,11 @@ export default function AdminEquipmentPage() {
                         : 'bg-red-100 text-red-700'
                     }`}
                   >
-                    {item.availableQuantity > 0 ? 'In Stock' : 'Out of Stock'}
+                    {item.availableQuantity > 0 ? 'En Stock' : 'Rupture de Stock'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-green-600 font-medium">{Number(item.memberPrice).toFixed(2)} DH (member)</span>
+                  <span className="text-green-600 font-medium">{Number(item.memberPrice).toFixed(2)} DH (membre)</span>
                   <span className="text-blue-600 font-medium">{Number(item.nonMemberPrice).toFixed(2)} DH</span>
                 </div>
               </CardContent>
@@ -343,12 +343,12 @@ export default function AdminEquipmentPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editingItem ? 'Edit Equipment' : 'New Equipment'}
+              {editingItem ? 'Modifier l\'Équipement' : 'Nouvel Équipement'}
             </DialogTitle>
             <DialogDescription>
               {editingItem
-                ? 'Edit the equipment information'
-                : 'Add a new equipment to your inventory'}
+                ? 'Modifier les informations de l\'équipement'
+                : 'Ajouter un nouvel équipement à votre inventaire'}
             </DialogDescription>
           </DialogHeader>
 
@@ -363,10 +363,10 @@ export default function AdminEquipmentPage() {
                 name="name"
                 children={(field) => (
                   <div className="space-y-2">
-                    <Label htmlFor={field.name}>Equipment Name *</Label>
+                    <Label htmlFor={field.name}>Nom de l'Équipement *</Label>
                     <Input
                       id={field.name}
-                      placeholder="Tennis Balls (3-pack)"
+                      placeholder="Balles de Tennis (pack de 3)"
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -382,7 +382,7 @@ export default function AdminEquipmentPage() {
                     <Label htmlFor={field.name}>Description</Label>
                     <Textarea
                       id={field.name}
-                      placeholder="Equipment description..."
+                      placeholder="Description de l'équipement..."
                       value={field.state.value}
                       onBlur={field.handleBlur}
                       onChange={(e) => field.handleChange(e.target.value)}
@@ -397,7 +397,7 @@ export default function AdminEquipmentPage() {
                   name="category"
                   children={(field) => (
                     <div className="space-y-2">
-                      <Label htmlFor={field.name}>Category *</Label>
+                      <Label htmlFor={field.name}>Catégorie *</Label>
                       <select
                         id={field.name}
                         value={field.state.value}
@@ -417,7 +417,7 @@ export default function AdminEquipmentPage() {
                   name="totalQuantity"
                   children={(field) => (
                     <div className="space-y-2">
-                      <Label htmlFor={field.name}>Total Quantity *</Label>
+                      <Label htmlFor={field.name}>Quantité Totale *</Label>
                       <Input
                         id={field.name}
                         type="number"
@@ -436,7 +436,7 @@ export default function AdminEquipmentPage() {
                   name="memberPrice"
                   children={(field) => (
                     <div className="space-y-2">
-                      <Label htmlFor={field.name}>Member Price (DH) *</Label>
+                      <Label htmlFor={field.name}>Prix Membre (DH) *</Label>
                       <Input
                         id={field.name}
                         type="number"
@@ -454,7 +454,7 @@ export default function AdminEquipmentPage() {
                   name="nonMemberPrice"
                   children={(field) => (
                     <div className="space-y-2">
-                      <Label htmlFor={field.name}>Non-Member Price (DH) *</Label>
+                      <Label htmlFor={field.name}>Prix Non-Membre (DH) *</Label>
                       <Input
                         id={field.name}
                         type="number"
@@ -470,13 +470,13 @@ export default function AdminEquipmentPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Equipment Image</Label>
+                <Label>Image de l'Équipement</Label>
                 <div className="flex items-center gap-4">
                   {imagePreview ? (
                     <div className="relative h-20 w-20 rounded-lg border overflow-hidden">
                       <img
                         src={imagePreview}
-                        alt="Equipment preview"
+                        alt="Aperçu de l'équipement"
                         className="h-full w-full object-contain bg-secondary"
                       />
                       <Button
@@ -513,16 +513,16 @@ export default function AdminEquipmentPage() {
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                Cancel
+                Annuler
               </Button>
               <Button type="submit" disabled={createEquipment.isPending || updateEquipment.isPending || isUploading}>
                 {(createEquipment.isPending || updateEquipment.isPending) ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Saving...
+                    Enregistrement...
                   </>
                 ) : (
-                  'Save'
+                  'Enregistrer'
                 )}
               </Button>
             </DialogFooter>

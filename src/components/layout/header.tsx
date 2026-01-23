@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useSession, signOut } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
-import { Circle, LogOut, User, Menu, X } from 'lucide-react'
+import { LogOut, User, Menu, X } from 'lucide-react'
 import { useState } from 'react'
 
 export function Header() {
@@ -15,18 +16,18 @@ export function Header() {
       <div className="container flex h-16 items-center justify-between">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2">
-            <Circle className="h-6 w-6 text-primary" />
+            <Image src="/logo.png" alt="MSAllah Garden" width={48} height={48} />
             <span className="font-bold text-lg">MSAllah Garden</span>
           </Link>
           <nav className="hidden md:flex items-center gap-6 text-sm">
             <Link href="/" className="transition-colors hover:text-primary">
-              Home
+              Accueil
             </Link>
             <Link href="/contact" className="transition-colors hover:text-primary">
               Contact
             </Link>
             <Link href="/gallery" className="transition-colors hover:text-primary">
-              Gallery
+              Galerie
             </Link>
             <Link href="/reglement" className="transition-colors hover:text-primary">
               Règlement
@@ -64,18 +65,18 @@ export function Header() {
                 onClick={() => signOut({ callbackUrl: '/' })}
               >
                 <LogOut className="h-4 w-4 mr-2" />
-                <span className="hidden sm:inline">Logout</span>
+                <span className="hidden sm:inline">Déconnexion</span>
               </Button>
             </>
           ) : (
             <>
               <Link href="/login">
                 <Button variant="ghost" size="sm">
-                  Login
+                  Connexion
                 </Button>
               </Link>
               <Link href="/register">
-                <Button size="sm">Sign up</Button>
+                <Button size="sm">S'inscrire</Button>
               </Link>
             </>
           )}
@@ -87,13 +88,13 @@ export function Header() {
         <nav className="md:hidden border-t border-border/40 py-4">
           <div className="container flex flex-col gap-4">
             <Link href="/" className="text-sm transition-colors hover:text-primary" onClick={() => setMobileMenuOpen(false)}>
-              Home
+              Accueil
             </Link>
             <Link href="/contact" className="text-sm transition-colors hover:text-primary" onClick={() => setMobileMenuOpen(false)}>
               Contact
             </Link>
             <Link href="/gallery" className="text-sm transition-colors hover:text-primary" onClick={() => setMobileMenuOpen(false)}>
-              Gallery
+              Galerie
             </Link>
             <Link href="/reglement" className="text-sm transition-colors hover:text-primary" onClick={() => setMobileMenuOpen(false)}>
               Règlement

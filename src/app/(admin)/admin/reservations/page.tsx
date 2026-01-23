@@ -93,11 +93,11 @@ export default function AdminReservationsPage() {
   const cancelMutation = useMutation({
     mutationFn: cancelReservation,
     onSuccess: () => {
-      toast.success('Reservation cancelled and refunded')
+      toast.success('Réservation annulée et remboursée')
       queryClient.invalidateQueries({ queryKey: reservationKeys.lists() })
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to cancel reservation')
+      toast.error(error.message || 'Échec de l\'annulation de la réservation')
     },
   })
 
@@ -105,23 +105,23 @@ export default function AdminReservationsPage() {
   const deleteMutation = useMutation({
     mutationFn: deleteReservation,
     onSuccess: () => {
-      toast.success('Reservation deleted successfully')
+      toast.success('Réservation supprimée avec succès')
       queryClient.invalidateQueries({ queryKey: reservationKeys.lists() })
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to delete reservation')
+      toast.error(error.message || 'Échec de la suppression de la réservation')
     },
   })
 
   const handleCancelReservation = (id: string) => {
-    if (!confirm('Are you sure you want to cancel this reservation? The user will be refunded.')) {
+    if (!confirm('Êtes-vous sûr de vouloir annuler cette réservation ? L\'utilisateur sera remboursé.')) {
       return
     }
     cancelMutation.mutate(id)
   }
 
   const handleDeleteReservation = (id: string) => {
-    if (!confirm('Are you sure you want to permanently delete this reservation? The user will be refunded.')) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer définitivement cette réservation ? L\'utilisateur sera remboursé.')) {
       return
     }
     deleteMutation.mutate(id)

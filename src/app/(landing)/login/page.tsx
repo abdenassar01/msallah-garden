@@ -28,16 +28,16 @@ export default function LoginPage() {
       })
 
       if (result?.error) {
-        toast.error('Invalid email or password')
+        toast.error('Email ou mot de passe invalide')
       } else if (result?.ok) {
-        toast.success('Logged in successfully')
+        toast.success('Connexion réussie')
         // Use window.location for a hard redirect to ensure session is loaded
         window.location.href = '/dashboard'
       } else {
-        toast.error('Something went wrong')
+        toast.error('Une erreur est survenue')
       }
     } catch (error) {
-      toast.error('Something went wrong')
+      toast.error('Une erreur est survenue')
     } finally {
       setIsLoading(false)
     }
@@ -47,9 +47,9 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
+          <CardTitle className="text-2xl font-bold">Bienvenue</CardTitle>
           <CardDescription>
-            Sign in to your account to reserve courts
+            Connectez-vous à votre compte pour réserver des terrains
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
@@ -59,7 +59,7 @@ export default function LoginPage() {
               <Input
                 id="email"
                 type="email"
-                placeholder="name@example.com"
+                placeholder="nom@exemple.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -67,11 +67,11 @@ export default function LoginPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">Mot de passe</Label>
               <Input
                 id="password"
                 type="password"
-                placeholder="Enter your password"
+                placeholder="Entrez votre mot de passe"
 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -82,12 +82,12 @@ export default function LoginPage() {
           </CardContent>
           <CardFooter className="flex flex-col mt-3 space-y-2">
             <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? 'Signing in...' : 'Sign in'}
+              {isLoading ? 'Connexion...' : 'Se connecter'}
             </Button>
             <p className="text-sm text-muted-foreground text-center">
-              Don&apos;t have an account?{' '}
+              Vous n&apos;avez pas de compte ?{' '}
               <Link href="/register" className="text-primary hover:underline">
-                Sign up
+                S&apos;inscrire
               </Link>
             </p>
           </CardFooter>

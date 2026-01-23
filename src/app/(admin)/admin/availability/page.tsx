@@ -307,8 +307,42 @@ export default function AdminAvailabilityPage() {
           <Card>
             <CardHeader>
               <CardTitle>Créneaux Horaires - {DAYS.find((d) => d.dayIndex === selectedDay)?.label}</CardTitle>
-              <CardDescription>
-                Cliquez sur un créneau pour le rendre disponible (vert) ou indisponible (rouge)
+              <CardDescription className="flex items-center gap-4">
+                <span>Actions rapides:</span>
+                <button
+                  onClick={() => {
+                    // Set all slots to available
+                    timeSlots.forEach((slot) => {
+                      const key = `${selectedDay}-${slot.start}`
+                      const existingSlot = availabilitySlots[key]
+                      if (!existingSlot || !existingSlot.isAvailable) {
+                        toggleSlotMutation.mutate({ dayIndex: selectedDay, slot })
+                      }
+                    })
+                  }}
+                  disabled={isMutating}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg border-2 bg-green-100 text-green-700 border-green-300 hover:opacity-80 disabled:opacity-50 transition-all"
+                >
+                  <Check className="h-4 w-4" />
+                  <span className="text-sm font-medium">Tout rendre disponible</span>
+                </button>
+                <button
+                  onClick={() => {
+                    // Set all slots to unavailable
+                    timeSlots.forEach((slot) => {
+                      const key = `${selectedDay}-${slot.start}`
+                      const existingSlot = availabilitySlots[key]
+                      if (!existingSlot || existingSlot.isAvailable) {
+                        toggleSlotMutation.mutate({ dayIndex: selectedDay, slot })
+                      }
+                    })
+                  }}
+                  disabled={isMutating}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg border-2 bg-red-100 text-red-700 border-red-300 hover:opacity-80 disabled:opacity-50 transition-all"
+                >
+                  <X className="h-4 w-4" />
+                  <span className="text-sm font-medium">Tout rendre indisponible</span>
+                </button>
               </CardDescription>
             </CardHeader>
             <CardContent>

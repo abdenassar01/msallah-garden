@@ -123,7 +123,7 @@ export default function AdminSportsPage() {
       })
 
       if (!response.ok) {
-        throw new Error('Failed to upload image')
+        throw new Error('Echec du telechargement de l\'image')
       }
 
       const data = await response.json()
@@ -131,7 +131,7 @@ export default function AdminSportsPage() {
       setIconPreview(data.url)
       setIconFile(file)
     } catch (error) {
-      console.error('Error uploading icon:', error)
+      console.error('Erreur lors du telechargement de l\'icone:', error)
     } finally {
       setIsUploading(false)
     }
@@ -154,7 +154,7 @@ export default function AdminSportsPage() {
   }
 
   const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete ${name}?`)) {
+    if (!confirm('Etes-vous sur de vouloir supprimer ' + name + ' ?')) {
       return
     }
     deleteSport.mutate(id)
@@ -172,7 +172,7 @@ export default function AdminSportsPage() {
       return (
         <img
           src={icon}
-          alt="Sport icon"
+          alt="Icône du sport"
           className="h-8 w-8 object-contain"
           onError={(e) => {
             e.currentTarget.src = '/placeholder-icon.png'
@@ -365,7 +365,7 @@ export default function AdminSportsPage() {
                     <div className="relative h-20 w-20 rounded-lg border overflow-hidden">
                       <img
                         src={iconPreview}
-                        alt="Sport icon preview"
+                        alt="Aperçu de l'icône"
                         className="h-full w-full object-contain bg-secondary"
                       />
                       <Button

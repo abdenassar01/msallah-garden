@@ -122,12 +122,12 @@ export default function AdminCourtsPage() {
       return createCourt(payload)
     },
     onSuccess: (_, variables) => {
-      toast.success(variables.court ? 'Court updated successfully' : 'Court created successfully')
+      toast.success(variables.court ? 'Terrain mis à jour avec succès' : 'Terrain créé avec succès')
       setIsDialogOpen(false)
       queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to save court')
+      toast.error(error.message || 'Échec de la sauvegarde du terrain')
     },
   })
 
@@ -135,11 +135,11 @@ export default function AdminCourtsPage() {
   const deleteMutation = useMutation({
     mutationFn: deleteCourt,
     onSuccess: () => {
-      toast.success('Court deleted successfully')
+      toast.success('Terrain supprimé avec succès')
       queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to delete court')
+      toast.error(error.message || 'Échec de la suppression du terrain')
     },
   })
 
@@ -147,11 +147,11 @@ export default function AdminCourtsPage() {
   const toggleMutation = useMutation({
     mutationFn: toggleCourtAvailable,
     onSuccess: (_, court) => {
-      toast.success(`Court ${court.isAvailable ? 'disabled' : 'enabled'} successfully`)
+      toast.success(`Terrain ${court.isAvailable ? 'désactivé' : 'activé'} avec succès`)
       queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to update court')
+      toast.error(error.message || 'Échec de la mise à jour du terrain')
     },
   })
 
@@ -191,7 +191,7 @@ export default function AdminCourtsPage() {
 
   const handleSave = () => {
     if (!formData.name) {
-      toast.error('Please fill in all required fields')
+      toast.error('Veuillez remplir tous les champs obligatoires')
       return
     }
 
@@ -199,7 +199,7 @@ export default function AdminCourtsPage() {
   }
 
   const handleDelete = (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete ${name}?`)) return
+    if (!confirm(`Êtes-vous sûr de vouloir supprimer ${name} ?`)) return
     deleteMutation.mutate(id)
   }
 
@@ -222,6 +222,21 @@ export default function AdminCourtsPage() {
     }
   }
 
+  const getCourtTypeLabel = (type: string) => {
+    switch (type) {
+      case 'HARD':
+        return 'Dur'
+      case 'CLAY':
+        return 'Terre battue'
+      case 'GRASS':
+        return 'Herbe'
+      case 'CARPET':
+        return 'Moquette'
+      default:
+        return type
+    }
+  }
+
   const formatCourtName = (court: Court) => {
     return court.nameFr || court.name
   }
@@ -234,11 +249,11 @@ export default function AdminCourtsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Gestion des Terrains</h1>
-          <p className="text-muted-foreground">Manage tennis courts, hours, and pricing</p>
+          <p className="text-muted-foreground">Gérer les terrains de tennis, les horaires et les tarifs</p>
         </div>
         <Button onClick={handleCreate}>
           <Plus className="h-4 w-4 mr-2" />
-          Add Court
+          Ajouter un Terrain
         </Button>
       </div>
 
@@ -250,9 +265,9 @@ export default function AdminCourtsPage() {
         ) : courts.length === 0 ? (
           <div className="col-span-full text-center py-12">
             <Circle className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-            <p className="text-muted-foreground">No courts configured yet</p>
+            <p className="text-muted-foreground">Aucun terrain configuré</p>
             <p className="text-sm text-muted-foreground mt-2">
-              Add your first court to get started
+              Ajoutez votre premier terrain pour commencer
             </p>
           </div>
         ) : (
@@ -272,7 +287,7 @@ export default function AdminCourtsPage() {
                     <div>
                       <CardTitle className="text-lg">{formatCourtName(court)}</CardTitle>
                       <CardDescription className="text-xs">
-                        {court.sportType?.nameFr || 'No sport type'}
+                        {court.sportType?.nameFr || 'Aucun type de sport'}
                       </CardDescription>
                     </div>
                   </div>
@@ -300,7 +315,7 @@ export default function AdminCourtsPage() {
                       size="sm"
                       variant="ghost"
                       onClick={() => {
-                        if (confirm(`Are you sure you want to delete ${formatCourtName(court)}?`)) {
+                        if (confirm(`Êtes-vous sûr de vouloir supprimer ${formatCourtName(court)} ?`)) {
                           handleDelete(court.id, formatCourtName(court))
                         }
                       }}
@@ -321,7 +336,7 @@ export default function AdminCourtsPage() {
                   <span
                     className={`rounded-full px-2 py-1 text-xs ${getCourtTypeColor(court.type)}`}
                   >
-                    {court.type}
+                    {getCourtTypeLabel(court.type)}
                   </span>
                   {court.surface && (
                     <span className="text-xs text-muted-foreground">
@@ -329,7 +344,7 @@ export default function AdminCourtsPage() {
                     </span>
                   )}
                   {court.lighting && (
-                    <span className="text-xs text-muted-foreground">Lighted</span>
+                    <span className="text-xs text-muted-foreground">Éclairé</span>
                   )}
                 </div>
                 {court.openHourStart && court.openHourEnd && (
@@ -340,7 +355,7 @@ export default function AdminCourtsPage() {
                 )}
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
-                    {court._count.reservations} reservation(s)
+                    {court._count.reservations} réservation(s)
                   </span>
                   <span
                     className={`rounded-full px-2 py-1 text-xs ${
@@ -349,7 +364,7 @@ export default function AdminCourtsPage() {
                         : 'bg-gray-100 text-gray-700'
                     }`}
                   >
-                    {court.isAvailable ? 'Available' : 'Unavailable'}
+                    {court.isAvailable ? 'Disponible' : 'Indisponible'}
                   </span>
                 </div>
               </CardContent>
@@ -362,19 +377,19 @@ export default function AdminCourtsPage() {
         <DialogContent size="xl">
           <DialogHeader>
             <DialogTitle>
-              {editingCourt ? 'Edit Court' : 'New Court'}
+              {editingCourt ? 'Modifier le Terrain' : 'Nouveau Terrain'}
             </DialogTitle>
             <DialogDescription>
               {editingCourt
-                ? 'Edit the court information'
-                : 'Add a new court to your facility'}
+                ? 'Modifier les informations du terrain'
+                : 'Ajouter un nouveau terrain à votre installation'}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4 max-h-[70vh] overflow-y-auto">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="name">Court Name (English) *</Label>
+                <Label htmlFor="name">Nom du Terrain (Anglais) *</Label>
                 <Input
                   id="name"
                   placeholder="Court 1"
@@ -384,7 +399,7 @@ export default function AdminCourtsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="nameFr">Court Name (French)</Label>
+                <Label htmlFor="nameFr">Nom du Terrain (Français)</Label>
                 <Input
                   id="nameFr"
                   placeholder="Terrain 1"
@@ -398,7 +413,7 @@ export default function AdminCourtsPage() {
               <Label htmlFor="description">Description</Label>
               <Textarea
                 id="description"
-                placeholder="Court description..."
+                placeholder="Description du terrain..."
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 rows={2}
@@ -407,29 +422,29 @@ export default function AdminCourtsPage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="type">Court Type *</Label>
+                <Label htmlFor="type">Type de Terrain *</Label>
                 <select
                   id="type"
                   value={formData.type}
                   onChange={(e) => setFormData({ ...formData, type: e.target.value as 'HARD' | 'CLAY' | 'GRASS' | 'CARPET' })}
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 >
-                  <option value="HARD">Hard</option>
-                  <option value="CLAY">Clay</option>
-                  <option value="GRASS">Grass</option>
-                  <option value="CARPET">Carpet</option>
+                  <option value="HARD">Dur</option>
+                  <option value="CLAY">Terre battue</option>
+                  <option value="GRASS">Herbe</option>
+                  <option value="CARPET">Moquette</option>
                 </select>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="sportTypeId">Sport Type</Label>
+                <Label htmlFor="sportTypeId">Type de Sport</Label>
                 <select
                   id="sportTypeId"
                   value={formData.sportTypeId}
                   onChange={(e) => setFormData({ ...formData, sportTypeId: e.target.value })}
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 >
-                  <option value="">None</option>
+                  <option value="">Aucun</option>
                   {sportTypes.map((sport) => (
                     <option key={sport.id} value={sport.id}>
                       {sport.nameFr}
@@ -440,10 +455,10 @@ export default function AdminCourtsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="surface">Surface Type</Label>
+              <Label htmlFor="surface">Type de Surface</Label>
               <Input
                 id="surface"
-                placeholder="e.g., Synthetic, Clay, Grass"
+                placeholder="ex: Synthétique, Terre battue, Herbe"
                 value={formData.surface}
                 onChange={(e) => setFormData({ ...formData, surface: e.target.value })}
               />
@@ -454,7 +469,7 @@ export default function AdminCourtsPage() {
                 <Label htmlFor="openHourStart">
                   <div className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    Opening Time
+                    Heure d'Ouverture
                   </div>
                 </Label>
                 <Input
@@ -464,7 +479,7 @@ export default function AdminCourtsPage() {
                   onChange={(e) => setFormData({ ...formData, openHourStart: e.target.value })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  When can reservations start?
+                  Quand les réservations peuvent-elles commencer ?
                 </p>
               </div>
 
@@ -472,7 +487,7 @@ export default function AdminCourtsPage() {
                 <Label htmlFor="openHourEnd">
                   <div className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    Closing Time
+                    Heure de Fermeture
                   </div>
                 </Label>
                 <Input
@@ -482,7 +497,7 @@ export default function AdminCourtsPage() {
                   onChange={(e) => setFormData({ ...formData, openHourEnd: e.target.value })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  When do reservations end?
+                  Quand les réservations se terminent-elles ?
                 </p>
               </div>
             </div>
@@ -497,7 +512,7 @@ export default function AdminCourtsPage() {
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 <Label htmlFor="lighting" className="cursor-pointer">
-                  Has lighting
+                  Dispose d'un éclairage
                 </Label>
               </div>
 
@@ -510,7 +525,7 @@ export default function AdminCourtsPage() {
                   className="h-4 w-4 rounded border-gray-300"
                 />
                 <Label htmlFor="isAvailable" className="cursor-pointer">
-                  Available for booking
+                  Disponible à la réservation
                 </Label>
               </div>
             </div>
@@ -518,16 +533,16 @@ export default function AdminCourtsPage() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
-              Cancel
+              Annuler
             </Button>
             <Button onClick={handleSave} disabled={saveMutation.isPending}>
               {saveMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
+                  Enregistrement...
                 </>
               ) : (
-                'Save'
+                'Enregistrer'
               )}
             </Button>
           </DialogFooter>

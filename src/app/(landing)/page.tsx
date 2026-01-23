@@ -24,6 +24,7 @@ import {
 import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
 interface Testimonial {
   id: string
@@ -39,6 +40,20 @@ interface SiteConfig {
   contact_hours?: string
 }
 
+interface GalleryImage {
+  id: string
+  title: string
+  description: string | null
+  category: string
+  imagePath: string
+  order: number
+  isVisible: boolean
+}
+
+interface GalleryResponse {
+  images: GalleryImage[]
+}
+
 // Query keys factory
 const testimonialsKeys = {
   all: ['testimonials'] as const,
@@ -50,6 +65,11 @@ const configKeys = {
   detail: (keys?: string) => [...configKeys.all, keys] as const,
 }
 
+const galleryKeys = {
+  all: ['gallery'] as const,
+  lists: (params?: { limit?: number }) => [...galleryKeys.all, 'list', params] as const,
+}
+
 // API functions
 async function fetchTestimonials(): Promise<{ testimonials: Testimonial[] }> {
   return api.get<{ testimonials: Testimonial[] }>('/api/testimonials?limit=3&random=true')
@@ -57,6 +77,13 @@ async function fetchTestimonials(): Promise<{ testimonials: Testimonial[] }> {
 
 async function fetchSiteConfig(keys?: string): Promise<SiteConfig> {
   return api.get<SiteConfig>(keys ? `/api/config?keys=${keys}` : '/api/config')
+}
+
+async function fetchGalleryImages(limit?: number): Promise<GalleryResponse> {
+  const params = limit ? `?limit=${limit}` : ''
+  const response = await fetch(`/api/gallery${params}`)
+  if (!response.ok) throw new Error('Failed to fetch gallery images')
+  return response.json()
 }
 
 export default function Home() {
@@ -74,7 +101,14 @@ export default function Home() {
     queryFn: () => fetchSiteConfig('contact_phone,contact_address,contact_hours'),
   })
 
+  // Fetch gallery images with React Query
+  const { data: galleryData = { images: [] } } = useQuery({
+    queryKey: galleryKeys.lists({ limit: 6 }),
+    queryFn: () => fetchGalleryImages(6),
+  })
+
   const testimonials = testimonialsData?.testimonials || []
+  const galleryImages = galleryData?.images || []
 
   useEffect(() => {
     setMounted(true)
@@ -113,22 +147,24 @@ export default function Home() {
 
   const [stats, setStats] = useState({ courts: 0, members: 0, hours: 0, rating: 0 })
 
-  const galleryImages = [
-    'https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=600',
-    'https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?q=80&w=600',
-    'https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?q=80&w=600',
-    'https://images.unsplash.com/photo-1551958219-acbc608c6377?q=80&w=600',
-    'https://images.unsplash.com/photo-1526232761682-d26e03ac148e?q=80&w=600',
-    'https://images.unsplash.com/photo-1617079114322-0681b5d22b5f?q=80&w=600'
-  ]
-
   return (
     <>
       {/* Hero Section */}
-      <section className="relative h-screen flex items-center justify-center overflow-hidden">
-        {/* Background with parallax effect */}
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1554068865-24cecd4e34b8?q=80&w=2070')] bg-cover bg-center bg-fixed" />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/50 via-background/70 to-background" />
+      <section className="relative h-[calc(100svh-65px)] flex items-center justify-center overflow-hidden">
+        {/* Background video */}
+        <div className="absolute inset-0 -z-10">
+          <video
+            className="w-full h-full object-cover"
+            autoPlay
+            muted
+            loop
+            playsInline
+          >
+            <source src="/tenis.mp4" type="video/mp4" />
+          </video>
+          {/* Darker overlay for better text readability */}
+          <div className="absolute inset-0 bg-black/40" />
+        </div>
 
         {/* Animated floating tennis balls */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -156,59 +192,29 @@ export default function Home() {
         </div>
 
         {/* Content */}
-        <div className={`relative z-10 container max-w-screen-2xl mx-auto px-4 text-center transition-all duration-1000 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
-          <div className="inline-flex items-center gap-2 bg-primary/10 backdrop-blur-sm border border-primary/30 rounded-full px-4 py-2 mb-6 shadow-lg">
-            <Star className="h-4 w-4 text-primary fill-primary" />
-            <span className="text-sm font-medium">{stats.rating}/5 Google Reviews (128 avis)</span>
-          </div>
+        <div className={cn('relative z-10 container mx-auto px-4 text-center transition-all duration-1000', mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10')}>
+          <div className="bg-black/20 backdrop-blur-md rounded-3xl p-8 md:p-12 border border-white/10 shadow-2xl">
 
-          <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 leading-tight drop-shadow-2xl">
-            Vivez le <span className="text-primary drop-shadow-lg">Tennis</span><br />
-            au <span className="text-primary drop-shadow-lg">MSAllah Garden</span>
-          </h1>
-          <p className="text-xl md:text-2xl text-white/90 max-w-3xl mx-auto mb-10 leading-relaxed drop-shadow-md">
-            Découvrez un club de tennis premium à Tanger avec des terrains professionnels,
-            des équipements de qualité et une communauté passionnée.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/register">
-              <Button size="lg" className="text-lg px-10 py-6 rounded-full shadow-2xl shadow-primary/40 hover:shadow-primary/60 hover:scale-105 transition-all">
-                Réserver un Terrain
-              </Button>
-            </Link>
-            <Link href="#features">
-              <Button size="lg" variant="outline" className="text-lg px-10 py-6 rounded-full backdrop-blur-md bg-white/10 border-white/20 text-white hover:bg-white/20 hover:scale-105 transition-all">
-                En Savoir Plus
-              </Button>
-            </Link>
-          </div>
 
-          {/* Enhanced Animated Stats */}
-          <div className="mt-16 md:mt-20">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 max-w-5xl mx-auto">
-              {[
-                { value: stats.courts, label: 'Terrains', suffix: '+', icon: Circle, color: 'from-blue-500 to-cyan-500' },
-                { value: stats.members, label: 'Membres', suffix: '+', icon: Users, color: 'from-green-500 to-emerald-500' },
-                { value: stats.hours, label: 'Ouverture/Jour', suffix: 'h', icon: Clock, color: 'from-orange-500 to-amber-500' },
-                { value: stats.rating, label: 'Note Moyenne', suffix: '/5', icon: Star, color: 'from-purple-500 to-pink-500' },
-              ].map((stat, i) => (
-                <div
-                  key={i}
-                  className="group relative"
-                >
-                  <div className={`absolute inset-0 bg-gradient-to-br ${stat.color} rounded-2xl blur-xl opacity-20 group-hover:opacity-30 transition-opacity`} />
-                  <div className="relative bg-card/50 backdrop-blur-md rounded-2xl border border-white/10 p-4 md:p-6 transition-all duration-300 group-hover:scale-105 group-hover:bg-card/70">
-                    <div className="flex items-center justify-center gap-2 mb-2">
-                      <stat.icon className={`h-5 w-5 md:h-6 md:w-6 bg-gradient-to-br ${stat.color} bg-clip-text text-transparent`} />
-                    </div>
-                    <div className="text-3xl md:text-5xl font-bold bg-gradient-to-br from-primary to-primary/70 bg-clip-text text-transparent">
-                      {stat.value}{stat.suffix}
-                    </div>
-                    <div className="text-sm md:text-base text-muted-foreground font-medium mt-1">{stat.label}</div>
-                    <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full animate-ping" />
-                  </div>
-                </div>
-              ))}
+            <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 leading-tight drop-shadow-2xl">
+              Vivez le <span className="text-primary drop-shadow-lg">Tennis</span><br />
+              au <span className="text-primary drop-shadow-lg">MSAllah Garden</span>
+            </h1>
+            <p className="text-xl md:text-2xl text-white/90 max-w-3xl mx-auto mb-10 leading-relaxed drop-shadow-md">
+              Découvrez un club de tennis premium à Tanger avec des terrains professionnels,
+              des équipements de qualité et une communauté passionnée.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Link href="/register">
+                <Button size="lg" className="text-lg px-10 py-6 rounded-full shadow-2xl shadow-primary/40 hover:shadow-primary/60 hover:scale-105 transition-all">
+                  Réserver un Terrain
+                </Button>
+              </Link>
+              <Link href="#features">
+                <Button size="lg" variant="outline" className="text-lg px-10 py-6 rounded-full backdrop-blur-md bg-white/10 border-white/20 text-white hover:bg-white/20 hover:scale-105 transition-all">
+                  En Savoir Plus
+                </Button>
+              </Link>
             </div>
           </div>
         </div>
@@ -502,20 +508,26 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-            {galleryImages.map((img, i) => (
-              <div
-                key={i}
-                className={`aspect-square rounded-xl overflow-hidden group ${
-                  i === 0 ? 'col-span-2 row-span-2' : ''
-                }`}
-              >
-                <img
-                  src={img}
-                  alt={`Gallery ${i + 1}`}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                />
+            {galleryImages.length > 0 ? (
+              galleryImages.map((img, i) => (
+                <div
+                  key={img.id}
+                  className={`aspect-square rounded-xl overflow-hidden group ${
+                    i === 0 ? 'col-span-2 row-span-2' : ''
+                  }`}
+                >
+                  <img
+                    src={img.imagePath}
+                    alt={img.title}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                  />
+                </div>
+              ))
+            ) : (
+              <div className="col-span-full text-center py-12">
+                <p className="text-muted-foreground">Aucune image dans la galerie pour le moment</p>
               </div>
-            ))}
+            )}
           </div>
 
           <div className="text-center">
