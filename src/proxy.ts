@@ -5,7 +5,8 @@ import { getToken } from 'next-auth/jwt'
 export async function proxy(request: NextRequest) {
   const token = await getToken({
     req: request,
-    secret: process.env.NEXTAUTH_SECRET
+    secret: process.env.NEXTAUTH_SECRET,
+    secureCookie: process.env.NODE_ENV === 'production',
   })
   const { pathname } = request.nextUrl
 
@@ -17,6 +18,7 @@ export async function proxy(request: NextRequest) {
     if (!token) {
       // Redirect to login if not authenticated
       const loginUrl = new URL('/login', request.url)
+      loginUrl.searchParams.set('callbackUrl', pathname)
       return NextResponse.redirect(loginUrl)
     }
 
