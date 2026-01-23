@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,7 @@ import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy, X } from
 import { format, addDays, subDays, startOfWeek, isSameDay } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { api } from '@/lib/api'
+import { generateTimeSlots, type TimeSlot } from '@/lib/utils'
 
 interface Court {
   id: string
@@ -27,6 +28,8 @@ interface Court {
   type: string
   surface?: string
   lighting: boolean
+  openHourStart?: string | null
+  openHourEnd?: string | null
 }
 
 interface Equipment {
@@ -65,17 +68,6 @@ interface ReservationTimelineProps {
   userBalance?: number
   onReservationCreated?: () => void
 }
-
-const TIME_SLOTS = [
-  { start: '08:00', end: '09:30', label: '8h00-9h30' },
-  { start: '09:30', end: '11:00', label: '9h30-11h00' },
-  { start: '11:00', end: '12:30', label: '11h00-12h30' },
-  { start: '12:30', end: '14:00', label: '12h30-14h00' },
-  { start: '14:00', end: '15:30', label: '14h00-15h30' },
-  { start: '15:30', end: '17:00', label: '15h30-17h00' },
-  { start: '17:00', end: '18:30', label: '17h00-18h30' },
-  { start: '18:30', end: '20:00', label: '18h30-20h00' },
-]
 
 const DAYS_TO_SHOW = 7
 
@@ -196,6 +188,11 @@ export function ReservationTimeline({
     queryFn: fetchCoaches,
   })
 
+  // Generate time slots dynamically based on court's opening hours
+  const timeSlots = useMemo(() => {
+    return generateTimeSlots(selectedCourt?.openHourStart, selectedCourt?.openHourEnd)
+  }, [selectedCourt])
+
   // Fetch timeline data when court or week changes
   useEffect(() => {
     if (selectedCourt) {
@@ -213,7 +210,7 @@ export function ReservationTimeline({
 
     for (const date of weekDates) {
       const dateStr = format(date, 'yyyy-MM-dd')
-      for (const slot of TIME_SLOTS) {
+      for (const slot of timeSlots) {
         promises.push(
           (async () => {
             try {
@@ -464,7 +461,7 @@ export function ReservationTimeline({
 
                 {/* Time Slots */}
                 <tbody>
-                  {TIME_SLOTS.map((slot, rowIndex) => (
+                  {timeSlots.map((slot, rowIndex) => (
                     <tr key={`${slot.start}-${slot.end}`} className="border-t">
                       {/* Time Label */}
                       <td className="p-2 text-sm font-medium border-r bg-muted/30 text-center">

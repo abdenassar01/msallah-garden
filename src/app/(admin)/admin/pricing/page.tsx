@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -17,12 +17,15 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { api } from '@/lib/api'
+import { generateTimeSlots, DEFAULT_TIME_SLOTS, type TimeSlot } from '@/lib/utils'
 
 interface Court {
   id: string
   name: string
   type: string
   nameFr: string | null
+  openHourStart?: string | null
+  openHourEnd?: string | null
 }
 
 interface CourtPricing {
@@ -60,17 +63,6 @@ const DAYS_OF_WEEK = [
   { value: 4, label: 'Jeudi' },
   { value: 5, label: 'Vendredi' },
   { value: 6, label: 'Samedi' },
-]
-
-const TIME_SLOTS = [
-  { start: '08:00', end: '09:30', label: '8h00-9h30' },
-  { start: '09:30', end: '11:00', label: '9h30-11h00' },
-  { start: '11:00', end: '12:30', label: '11h00-12h30' },
-  { start: '12:30', end: '14:00', label: '12h30-14h00' },
-  { start: '14:00', end: '15:30', label: '14h00-15h30' },
-  { start: '15:30', end: '17:00', label: '15h30-17h00' },
-  { start: '17:00', end: '18:30', label: '17h00-18h30' },
-  { start: '18:30', end: '20:00', label: '18h30-20h00' },
 ]
 
 // Query keys factory
@@ -131,7 +123,7 @@ export default function AdminPricingPage() {
     courtId: '',
     dayOfWeek: 1,
     timeSlotStart: '08:00',
-    timeSlotEnd: '09:30',
+    timeSlotEnd: '09:00',
     memberPrice: '',
     nonMemberPrice: '',
   })
@@ -193,7 +185,7 @@ export default function AdminPricingPage() {
         courtId: '',
         dayOfWeek: 1,
         timeSlotStart: '08:00',
-        timeSlotEnd: '09:30',
+        timeSlotEnd: '09:00',
         memberPrice: '',
         nonMemberPrice: '',
       })
@@ -211,10 +203,13 @@ export default function AdminPricingPage() {
       memberPrice: number
       nonMemberPrice: number
     }) => {
+      const court = courts.find((c) => c.id === data.courtId)
+      const slots = generateTimeSlots(court?.openHourStart, court?.openHourEnd)
+
       const promises = []
       // Create pricing rules for all days and all time slots
       for (const day of DAYS_OF_WEEK) {
-        for (const slot of TIME_SLOTS) {
+        for (const slot of slots) {
           promises.push(
             api.post('/api/admin/pricing/courts', {
               courtId: data.courtId,
@@ -228,9 +223,11 @@ export default function AdminPricingPage() {
         }
       }
       await Promise.all(promises)
+      return { courtId: data.courtId, slotsCount: slots.length }
     },
-    onSuccess: (_, variables) => {
-      toast.success(`Created ${DAYS_OF_WEEK.length * TIME_SLOTS.length} pricing rules successfully`)
+    onSuccess: (result) => {
+      const slotsCount = result?.slotsCount || DEFAULT_TIME_SLOTS.length
+      toast.success(`Created ${DAYS_OF_WEEK.length * slotsCount} pricing rules successfully`)
       setBulkPricing({
         courtId: '',
         memberPrice: '',
@@ -404,7 +401,7 @@ export default function AdminPricingPage() {
                 Configuration Rapide - Terrains
               </CardTitle>
               <CardDescription>
-                Créez automatiquement toutes les règles de tarification pour un terrain (7 jours × 8 créneaux = 56 règles)
+                Créez automatiquement toutes les règles de tarification pour un terrain (7 jours × créneaux horaires du terrain)
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -453,7 +450,12 @@ export default function AdminPricingPage() {
                 ) : (
                   <Plus className="h-4 w-4 mr-2" />
                 )}
-                Créer 56 Règles (7 jours × 8 créneaux)
+                {(() => {
+                  const court = courts.find((c) => c.id === bulkPricing.courtId)
+                  const slots = generateTimeSlots(court?.openHourStart, court?.openHourEnd)
+                  const totalRules = DAYS_OF_WEEK.length * slots.length
+                  return `Créer ${totalRules} Règles (7 jours × ${slots.length} créneaux)`
+                })()}
               </Button>
             </CardContent>
           </Card>
@@ -467,7 +469,8 @@ export default function AdminPricingPage() {
               <div className="space-y-3">
                 {courts.map((court) => {
                   const count = getPricingCount(court.id)
-                  const isComplete = count === DAYS_OF_WEEK.length * TIME_SLOTS.length
+                  const slots = generateTimeSlots(court.openHourStart, court.openHourEnd)
+                  const isComplete = count === DAYS_OF_WEEK.length * slots.length
 
                   return (
                     <div
@@ -477,7 +480,7 @@ export default function AdminPricingPage() {
                       <div>
                         <p className="font-medium">{getCourtLabel(court)}</p>
                         <p className="text-sm text-muted-foreground">
-                          {count} / {DAYS_OF_WEEK.length * TIME_SLOTS.length} règles configurées
+                          {count} / {DAYS_OF_WEEK.length * slots.length} règles configurées
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -551,18 +554,24 @@ export default function AdminPricingPage() {
                   <select
                     value={newPricing.timeSlotStart}
                     onChange={(e) => {
-                      const slot = TIME_SLOTS.find((s) => s.start === e.target.value)
+                      const court = courts.find((c) => c.id === newPricing.courtId)
+                      const slots = generateTimeSlots(court?.openHourStart, court?.openHourEnd)
+                      const slot = slots.find((s) => s.start === e.target.value)
                       if (slot) {
                         setNewPricing({ ...newPricing, timeSlotStart: slot.start, timeSlotEnd: slot.end })
                       }
                     }}
                     className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                   >
-                    {TIME_SLOTS.map((slot) => (
-                      <option key={slot.start} value={slot.start}>
-                        {slot.label}
-                      </option>
-                    ))}
+                    {(() => {
+                      const court = courts.find((c) => c.id === newPricing.courtId)
+                      const slots = generateTimeSlots(court?.openHourStart, court?.openHourEnd)
+                      return slots.map((slot) => (
+                        <option key={slot.start} value={slot.start}>
+                          {slot.label}
+                        </option>
+                      ))
+                    })()}
                   </select>
                 </div>
               </div>

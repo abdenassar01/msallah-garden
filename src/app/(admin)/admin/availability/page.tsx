@@ -1,16 +1,19 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Loader2, Check, X, Copy, Trash2, Circle } from 'lucide-react'
 import { toast } from 'sonner'
+import { generateTimeSlots, type TimeSlot } from '@/lib/utils'
 
 interface Court {
   id: string
   name: string
   nameFr: string | null
+  openHourStart?: string | null
+  openHourEnd?: string | null
 }
 
 interface AvailabilitySlot {
@@ -21,18 +24,6 @@ interface AvailabilitySlot {
   timeSlotEnd: string
   isAvailable: boolean
 }
-
-const TIME_SLOTS = [
-  { start: '08:00', end: '09:30', label: '8h00-9h30' },
-  { start: '09:30', end: '11:00', label: '9h30-11h00' },
-  { start: '11:00', end: '12:30', label: '11h00-12h30' },
-  { start: '12:30', end: '14:00', label: '12h30-14h00' },
-  { start: '14:00', end: '15:30', label: '14h00-15h30' },
-  { start: '15:30', end: '17:00', label: '15h30-17h00' },
-  { start: '17:00', end: '18:30', label: '17h00-18h30' },
-  { start: '18:30', end: '20:00', label: '18h30-20h00' },
-  { start: '20:00', end: '21:30', label: '20h00-21h30' },
-]
 
 const DAYS = [
   { key: 'monday', label: 'Lundi', dayIndex: 1 },
@@ -119,11 +110,16 @@ export default function AdminAvailabilityPage() {
     setSelectedCourt(courts[0])
   }
 
+  // Generate time slots dynamically based on court's opening hours
+  const timeSlots = useMemo(() => {
+    return generateTimeSlots(selectedCourt?.openHourStart, selectedCourt?.openHourEnd)
+  }, [selectedCourt])
+
   // Mutation for toggling slot availability
   const toggleSlotMutation = useMutation({
     mutationFn: (payload: {
       dayIndex: number
-      slot: typeof TIME_SLOTS[0]
+      slot: TimeSlot
     }) => {
       const key = `${payload.dayIndex}-${payload.slot.start}`
       const existingSlot = availabilitySlots[key]
@@ -160,7 +156,7 @@ export default function AdminAvailabilityPage() {
 
   // Mutation for copying to all days
   const copyToAllDaysMutation = useMutation({
-    mutationFn: async (slot: typeof TIME_SLOTS[0]) => {
+    mutationFn: async (slot: TimeSlot) => {
       const sourceSlot = availabilitySlots[`${selectedDay}-${slot.start}`]
       const targetIsAvailable = sourceSlot ? sourceSlot.isAvailable : false
 
@@ -204,7 +200,7 @@ export default function AdminAvailabilityPage() {
     },
   })
 
-  const getSlotStatus = (dayIndex: number, slot: typeof TIME_SLOTS[0]) => {
+  const getSlotStatus = (dayIndex: number, slot: TimeSlot) => {
     const key = `${dayIndex}-${slot.start}`
     const slotData = availabilitySlots[key]
 
@@ -322,7 +318,7 @@ export default function AdminAvailabilityPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-                  {TIME_SLOTS.map((slot) => {
+                  {timeSlots.map((slot) => {
                     const status = getSlotStatus(selectedDay, slot)
                     const colorClass = getSlotColor(status)
                     const key = `${selectedDay}-${slot.start}`
