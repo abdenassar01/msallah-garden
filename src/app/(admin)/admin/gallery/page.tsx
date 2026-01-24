@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import Image from 'next/image'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +18,7 @@ interface GalleryImage {
   description: string | null
   category: string
   imagePath: string
+  imageUrl?: string
   order: number
   isVisible: boolean
   createdAt: string
@@ -338,12 +340,13 @@ export default function AdminGalleryPage() {
               {images.map((image) => (
                 <div
                   key={image.id}
-                  className="group relative rounded-lg border overflow-hidden"
+                  className="group relative rounded-lg border overflow-hidden aspect-video"
                 >
-                  <img
-                    src={image.imagePath}
+                  <Image
+                    src={image.imageUrl || image.imagePath}
                     alt={image.title}
-                    className="w-full h-48 object-cover"
+                    fill
+                    className="object-cover"
                   />
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                     <Button

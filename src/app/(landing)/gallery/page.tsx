@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { X, Filter, Image as ImageIcon, Sparkles } from 'lucide-react'
+import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { useQuery } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
@@ -12,6 +13,7 @@ interface GalleryImage {
   description: string | null
   category: string
   imagePath: string
+  imageUrl?: string
   order: number
   isVisible: boolean
 }
@@ -65,7 +67,8 @@ export default function GalleryPage() {
   // Update hero image when we have images
   useEffect(() => {
     if (allImages?.images && allImages.images.length > 0) {
-      setHeroImage(allImages.images[0].imagePath)
+      const img = allImages.images[0]
+      setHeroImage(img.imageUrl || img.imagePath)
     }
   }, [allImages])
 
@@ -81,10 +84,11 @@ export default function GalleryPage() {
 
         {/* Background image with parallax effect */}
         <div className="absolute inset-0">
-          <img
+          <Image
             src={heroImage}
             alt="Gallery hero"
-            className="w-full h-full object-cover scale-105"
+            fill
+            className="object-cover scale-105"
             style={{ animation: 'slowZoom 20s ease-in-out infinite alternate' }}
           />
           <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/60 to-background" />
@@ -181,10 +185,11 @@ export default function GalleryPage() {
                 style={{ animationDelay: `${index * 50}ms` }}
               >
                 {/* Image */}
-                <img
-                  src={image.imagePath}
+                <Image
+                  src={image.imageUrl || image.imagePath}
                   alt={image.title}
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                  fill
+                  className="object-cover transition-transform duration-700 group-hover:scale-110"
                 />
 
                 {/* Gradient overlay */}
@@ -251,9 +256,11 @@ export default function GalleryPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative">
-              <img
-                src={selectedImage.imagePath}
+              <Image
+                src={selectedImage.imageUrl || selectedImage.imagePath}
                 alt={selectedImage.title}
+                width={1200}
+                height={800}
                 className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"
               />
               {/* Info overlay */}
