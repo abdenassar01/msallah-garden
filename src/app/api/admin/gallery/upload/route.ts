@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
     const filename = `${timestamp}_${sanitizedFilename}`
     const path = `gallery/${category}/${filename}`
 
-    // Upload to MinIO
-    const url = await uploadFile(file, path)
+    // Upload to MinIO and get path
+    const uploadedPath = await uploadFile(file, path)
 
     // Get the highest current order
     const maxOrder = await prisma.galleryImage.findFirst({
@@ -75,13 +75,13 @@ export async function POST(req: NextRequest) {
       select: { order: true },
     })
 
-    // Create database entry with MinIO URL
+    // Create database entry with proxy URL
     const image = await prisma.galleryImage.create({
       data: {
         title,
         description: description || null,
         category,
-        imagePath: url,
+        imagePath: uploadedPath,
         order: (maxOrder?.order ?? 0) + 1,
       },
     })

@@ -22,7 +22,15 @@ export async function GET(req: NextRequest) {
       take: limit,
     })
 
-    return NextResponse.json({ images })
+    // Convert paths to proxy URLs
+    const imagesWithUrls = images.map(img => ({
+      ...img,
+      imageUrl: img.imagePath.startsWith('http')
+        ? img.imagePath
+        : `/api/images/${img.imagePath}`
+    }))
+
+    return NextResponse.json({ images: imagesWithUrls })
   } catch (error) {
     console.error('Get gallery error:', error)
     return NextResponse.json(

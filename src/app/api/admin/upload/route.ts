@@ -48,11 +48,13 @@ export async function POST(req: NextRequest) {
     const filename = `${timestamp}_${randomString}.${extension}`
     const path = `${folder}/${filename}`
 
-    // Upload to MinIO
-    const url = await uploadFile(file, path)
+    // Upload to MinIO and get path
+    const uploadedPath = await uploadFile(file, path)
 
+    // Return proxy URL
     return NextResponse.json({
-      url,
+      url: `/api/images/${uploadedPath}`,
+      path: uploadedPath,
       filename,
       size: file.size,
       type: file.type

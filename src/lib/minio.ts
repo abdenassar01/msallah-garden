@@ -2,7 +2,7 @@ import * as Minio from 'minio'
 
 let minioClient: Minio.Client | null = null
 
-function getClient(): Minio.Client {
+export function getClient(): Minio.Client {
   if (!minioClient) {
     minioClient = new Minio.Client({
       endPoint: process.env.MINIO_ENDPOINT!,
@@ -31,7 +31,7 @@ export async function initMinio() {
   }
 }
 
-// Upload file and return public URL
+// Upload file and return relative path (not full URL)
 export async function uploadFile(
   file: File,
   path: string
@@ -44,19 +44,19 @@ export async function uploadFile(
     'Content-Type': file.type,
   })
 
-  // Construct public URL
-  const protocol = process.env.MINIO_USE_SSL === 'true' ? 'https' : 'http'
-  const port = process.env.MINIO_USE_SSL === 'true'
-    ? (process.env.MINIO_PORT === '443' ? '' : `:${process.env.MINIO_PORT}`)
-    : (process.env.MINIO_PORT === '80' ? '' : `:${process.env.MINIO_PORT}`)
-
-  return `${protocol}://${process.env.MINIO_ENDPOINT}${port}/${BUCKET_NAME}/${path}`
+  // Return only the path, not the full URL
+  return path
 }
 
 // Delete file from MinIO
 export async function deleteFile(path: string): Promise<void> {
   const client = getClient()
   await client.removeObject(BUCKET_NAME, path)
+}
+
+// Get public URL for a path (for reference, should use proxy in production)
+export function getPublicUrl(path: string): string {
+  return `/api/images/${path}`
 }
 
 export { BUCKET_NAME }

@@ -36,8 +36,16 @@ export async function GET(req: NextRequest) {
       prisma.galleryImage.count({ where }),
     ])
 
+    // Convert paths to proxy URLs
+    const imagesWithUrls = images.map(img => ({
+      ...img,
+      imageUrl: img.imagePath.startsWith('http')
+        ? img.imagePath
+        : `/api/images/${img.imagePath}`
+    }))
+
     return NextResponse.json({
-      images,
+      images: imagesWithUrls,
       total,
       limit,
       offset,
