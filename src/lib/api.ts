@@ -52,14 +52,19 @@ class ApiClient {
     // Build fetch options
     const options: RequestInit = {
       method,
-      headers: {
-        'Content-Type': 'application/json',
-        ...headers,
-      },
     }
 
-    if (body && method !== 'GET') {
-      options.body = JSON.stringify(body)
+    // Handle FormData separately (don't set Content-Type, let browser set it with boundary)
+    if (body instanceof FormData) {
+      options.body = body
+    } else {
+      options.headers = {
+        'Content-Type': 'application/json',
+        ...headers,
+      }
+      if (body && method !== 'GET') {
+        options.body = JSON.stringify(body)
+      }
     }
 
     try {
