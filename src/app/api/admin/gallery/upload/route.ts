@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from '@/lib/auth'
 import { authOptions } from '@/lib/auth'
-import { writeFile, mkdir } from 'fs/promises'
-import { join } from 'path'
-import { existsSync } from 'fs'
+import { uploadFile } from '@/lib/minio'
 
 export async function POST(req: NextRequest) {
   try {
@@ -44,22 +42,31 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Create gallery directory if it doesn't exist
-    const galleryDir = join(process.cwd(), 'public', 'gallery')
-    if (!existsSync(galleryDir)) {
-      await mkdir(galleryDir, { recursive: true })
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      return NextResponse.json(
+        { error: 'Only image files are allowed' },
+        { status: 400 }
+      )
+    }
+
+    // Validate file size (max 5MB)
+    const maxSize = 5 * 1024 * 1024
+    if (file.size > maxSize) {
+      return NextResponse.json(
+        { error: 'File size must be less than 5MB' },
+        { status: 400 }
+      )
     }
 
     // Generate unique filename
     const timestamp = Date.now()
-    const originalName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
-    const filename = `${timestamp}_${originalName}`
-    const filepath = join(galleryDir, filename)
+    const sanitizedFilename = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
+    const filename = `${timestamp}_${sanitizedFilename}`
+    const path = `gallery/${category}/${filename}`
 
-    // Convert file to buffer and save
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-    await writeFile(filepath, buffer)
+    // Upload to MinIO
+    const url = await uploadFile(file, path)
 
     // Get the highest current order
     const maxOrder = await prisma.galleryImage.findFirst({
@@ -68,13 +75,13 @@ export async function POST(req: NextRequest) {
       select: { order: true },
     })
 
-    // Create database entry
+    // Create database entry with MinIO URL
     const image = await prisma.galleryImage.create({
       data: {
         title,
         description: description || null,
         category,
-        imagePath: `/gallery/${filename}`,
+        imagePath: url,
         order: (maxOrder?.order ?? 0) + 1,
       },
     })

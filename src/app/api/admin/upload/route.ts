@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from '@/lib/auth'
-import { writeFile, mkdir } from 'fs/promises'
-import { join } from 'path'
-import { existsSync } from 'fs'
+import { uploadFile } from '@/lib/minio'
 
 export async function POST(req: NextRequest) {
   try {
@@ -43,29 +41,18 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Create upload directory if it doesn't exist
-    const uploadDir = join(process.cwd(), 'public', folder)
-    if (!existsSync(uploadDir)) {
-      await mkdir(uploadDir, { recursive: true })
-    }
-
     // Generate unique filename
     const timestamp = Date.now()
     const randomString = Math.random().toString(36).substring(2, 15)
     const extension = file.name.split('.').pop()
     const filename = `${timestamp}_${randomString}.${extension}`
-    const filepath = join(uploadDir, filename)
+    const path = `${folder}/${filename}`
 
-    // Convert file to buffer and save
-    const bytes = await file.arrayBuffer()
-    const buffer = Buffer.from(bytes)
-    await writeFile(filepath, buffer)
-
-    // Return the public URL path
-    const publicPath = `/${folder}/${filename}`
+    // Upload to MinIO
+    const url = await uploadFile(file, path)
 
     return NextResponse.json({
-      url: publicPath,
+      url,
       filename,
       size: file.size,
       type: file.type
