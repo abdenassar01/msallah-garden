@@ -31,8 +31,9 @@ export default function LoginPage() {
         toast.error('Email ou mot de passe invalide')
       } else if (result?.ok) {
         toast.success('Connexion réussie')
-        // Use window.location for a hard redirect to ensure session is loaded
-        window.location.href = '/dashboard'
+        // Use Next.js router for navigation
+        router.push('/dashboard')
+        router.refresh()
       } else {
         toast.error('Une erreur est survenue')
       }
