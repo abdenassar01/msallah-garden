@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { signOut } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { cn } from '@/lib/utils'
 import {
   LayoutDashboard,
@@ -52,6 +53,7 @@ export default function DashboardLayout({
             <h1 className="text-xl font-bold">MSAllah Garden</h1>
           </div>
           <div className="flex items-center gap-4">
+            <ThemeToggle />
             <span className="hidden sm:inline text-sm text-muted-foreground">
               {session?.user.name}
             </span>

@@ -16,11 +16,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Loader2, Minus, User, Trophy, X, Info } from 'lucide-react'
 import { format, addDays, subDays, startOfWeek, isSameDay } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { api } from '@/lib/api'
 import { generateTimeSlots, type TimeSlot } from '@/lib/utils'
+import { ReservationDetailsDialog } from './reservation-details-dialog'
 
 interface Court {
   id: string
@@ -30,6 +31,7 @@ interface Court {
   lighting: boolean
   openHourStart?: string | null
   openHourEnd?: string | null
+  timeSlotDuration?: number
 }
 
 interface Equipment {
@@ -55,7 +57,7 @@ interface ReservationSlot {
   status: 'AVAILABLE' | 'RESERVED' | 'UNAVAILABLE'
   reservation?: {
     id: string
-    user: { name: string }
+    user: { id: string; name: string }
   }
   pricing?: {
     memberPrice: number | null
@@ -87,6 +89,15 @@ const coachKeys = {
   lists: () => [...coachKeys.all, 'list'] as const,
 }
 
+const activeReservationKeys = {
+  all: ['active-reservations'] as const,
+}
+
+const weeklyAvailabilityKeys = {
+  all: ['courts', 'weekly-availability'] as const,
+  court: (courtId: string, startDate: string) => [...weeklyAvailabilityKeys.all, courtId, startDate] as const,
+}
+
 const availabilityKeys = {
   all: ['availability'] as const,
   slot: (courtId: string, date: string, startTime: string, endTime: string) =>
@@ -114,12 +125,34 @@ async function fetchCoaches(): Promise<Coach[]> {
   }
 }
 
-async function fetchSlotAvailability(
-  date: string,
-  startTime: string,
-  endTime: string
-): Promise<{ availableCourts: Array<Court & { pricing?: ReservationSlot['pricing'] }> }> {
-  return api.get(`/api/courts/availability?date=${date}&startTime=${startTime}&endTime=${endTime}`)
+async function fetchActiveReservations(): Promise<{ reservations: any[] }> {
+  return api.get('/api/reservations/active')
+}
+
+async function fetchCourtWeeklyAvailability(
+  courtId: string,
+  startDate: string
+): Promise<{
+  weeklyData: Record<string, {
+    slots: Array<{
+      startTime: string
+      endTime: string
+      status: 'AVAILABLE' | 'RESERVED' | 'UNAVAILABLE'
+      pricing?: {
+        memberPrice: number | null
+        nonMemberPrice: number | null
+      }
+      reservation?: {
+        id: string
+        user: {
+          id: string
+          name: string
+        }
+      }
+    }>
+  }>
+}> {
+  return api.get(`/api/courts/${courtId}/weekly-availability?startDate=${startDate}`)
 }
 
 async function createReservation(data: {
@@ -146,6 +179,8 @@ export function ReservationTimeline({
   const [timelineData, setTimelineData] = useState<Record<string, ReservationSlot>>({})
   const [selectedSlot, setSelectedSlot] = useState<ReservationSlot | null>(null)
   const [isBookingDialogOpen, setIsBookingDialogOpen] = useState(false)
+  const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false)
+  const [selectedReservation, setSelectedReservation] = useState<any>(null)
 
   // Player names
   const [playerNames, setPlayerNames] = useState(['', ''])
@@ -188,59 +223,57 @@ export function ReservationTimeline({
     queryFn: fetchCoaches,
   })
 
-  // Generate time slots dynamically based on court's opening hours
+  // Fetch active reservations
+  const { data: activeReservationsData } = useQuery({
+    queryKey: activeReservationKeys.all,
+    queryFn: fetchActiveReservations,
+  })
+  const activeReservations = activeReservationsData?.reservations || []
+  const hasActiveReservation = activeReservations.length > 0
+
+  // Generate time slots dynamically based on court's opening hours and duration
   const timeSlots = useMemo(() => {
-    return generateTimeSlots(selectedCourt?.openHourStart, selectedCourt?.openHourEnd)
+    return generateTimeSlots(
+      selectedCourt?.openHourStart,
+      selectedCourt?.openHourEnd,
+      selectedCourt?.timeSlotDuration || 60
+    )
   }, [selectedCourt])
 
-  // Fetch timeline data when court or week changes
-  useEffect(() => {
-    if (selectedCourt) {
-      fetchTimelineData()
-    }
-  }, [selectedCourt, weekStart])
+  // Fetch weekly availability with React Query
+  const startDate = format(weekStart, 'yyyy-MM-dd')
+  const { data: weeklyAvailability } = useQuery({
+    queryKey: selectedCourt ? weeklyAvailabilityKeys.court(selectedCourt.id, startDate) : ['weekly-availability', 'idle'],
+    queryFn: () => fetchCourtWeeklyAvailability(selectedCourt!.id, startDate),
+    enabled: !!selectedCourt,
+  })
 
-  const fetchTimelineData = async () => {
-    if (!selectedCourt) return
+  // Process weekly availability into timeline data
+  useEffect(() => {
+    if (!weeklyAvailability) return
 
     const dataMap: Record<string, ReservationSlot> = {}
 
-    // Fetch availability for all slots in parallel
-    const promises: Promise<void>[] = []
+    Object.entries(weeklyAvailability.weeklyData).forEach(([dateStr, dayData]) => {
+      dayData.slots.forEach((slot) => {
+        dataMap[`${dateStr}-${slot.startTime}`] = {
+          courtId: selectedCourt!.id,
+          date: dateStr,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          status: slot.status,
+          pricing: slot.pricing,
+          reservation: slot.reservation,
+        }
+      })
+    })
 
-    for (const date of weekDates) {
-      const dateStr = format(date, 'yyyy-MM-dd')
-      for (const slot of timeSlots) {
-        promises.push(
-          (async () => {
-            try {
-              const data = await fetchSlotAvailability(dateStr, slot.start, slot.end)
-              const courtData = data.availableCourts?.find((c) => c.id === selectedCourt.id)
-
-              dataMap[`${dateStr}-${slot.start}`] = {
-                courtId: selectedCourt.id,
-                date: dateStr,
-                startTime: slot.start,
-                endTime: slot.end,
-                status: courtData ? 'AVAILABLE' : 'RESERVED',
-                pricing: courtData?.pricing,
-              }
-            } catch {
-              dataMap[`${dateStr}-${slot.start}`] = {
-                courtId: selectedCourt.id,
-                date: dateStr,
-                startTime: slot.start,
-                endTime: slot.end,
-                status: 'UNAVAILABLE',
-              }
-            }
-          })()
-        )
-      }
-    }
-
-    await Promise.all(promises)
     setTimelineData(dataMap)
+  }, [weeklyAvailability, selectedCourt])
+
+  const fetchTimelineData = async () => {
+    // This function is now handled by React Query above
+    // Kept for compatibility with existing code
   }
 
   // Create reservation mutation
@@ -249,8 +282,11 @@ export function ReservationTimeline({
     onSuccess: () => {
       toast.success('Réservation créée avec succès!')
       closeBookingDialog()
-      fetchTimelineData()
       queryClient.invalidateQueries({ queryKey: courtKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: activeReservationKeys.all })
+      if (selectedCourt) {
+        queryClient.invalidateQueries({ queryKey: weeklyAvailabilityKeys.court(selectedCourt.id, startDate) })
+      }
 
       if (onReservationCreated) {
         onReservationCreated()
@@ -284,6 +320,24 @@ export function ReservationTimeline({
   const closeBookingDialog = () => {
     setIsBookingDialogOpen(false)
     setSelectedSlot(null)
+  }
+
+  const openDetailsDialog = async (slot: ReservationSlot) => {
+    if (!slot.reservation) return
+
+    try {
+      const response = await api.get(`/api/reservations/${slot.reservation.id}`)
+      setSelectedReservation(response)
+      setIsDetailsDialogOpen(true)
+    } catch (error) {
+      console.error('Error fetching reservation details:', error)
+      toast.error('Impossible de charger les détails de la réservation')
+    }
+  }
+
+  const closeDetailsDialog = () => {
+    setIsDetailsDialogOpen(false)
+    setSelectedReservation(null)
   }
 
   const handleAddPlayer = () => {
@@ -349,6 +403,12 @@ export function ReservationTimeline({
   const handleCreateReservation = () => {
     if (!selectedSlot) return
 
+    // Check if user has active reservations
+    if (hasActiveReservation) {
+      toast.error('Vous avez déjà une réservation active. Vous ne pouvez pas avoir plusieurs réservations en même temps.')
+      return
+    }
+
     // Validate player names
     const validPlayerNames = playerNames.filter((name) => name.trim())
     if (validPlayerNames.length === 0) {
@@ -383,6 +443,18 @@ export function ReservationTimeline({
 
   return (
     <div className="space-y-4">
+      {/* Active Reservation Alert */}
+      {hasActiveReservation && (
+        <div className="rounded-lg border border-yellow-500/50 bg-yellow-500/10 p-4">
+          <div className="flex items-center gap-2">
+            <Info className="h-4 w-4 text-yellow-600" />
+            <p className="text-sm text-yellow-700 dark:text-yellow-600">
+              Vous avez une réservation active. Vous ne pouvez pas effectuer de nouvelles réservations.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Navigation Header */}
       <Card>
         <CardContent className="p-4">
@@ -489,30 +561,46 @@ export function ReservationTimeline({
                         const isUnavailable = slotData.status === 'UNAVAILABLE'
                         const isAvailable = slotData.status === 'AVAILABLE'
 
+                        // Check if reserved slot belongs to current user
+                        const isOwnReservation = isReserved && slotData.reservation?.user?.id
+
+                        const canClick = isAvailable || isOwnReservation
+                        const isDisabled = hasActiveReservation && isAvailable
+
                         return (
                           <td
                             key={date.toISOString()}
                             className={`p-2 border-r last:border-r-0 ${
                               isReserved
-                                ? 'bg-blue-500'
+                                ? 'bg-blue-500 cursor-pointer hover:bg-blue-600'
                                 : isUnavailable
                                 ? 'bg-red-100'
-                                : 'bg-white'
+                                : isDisabled
+                                ? 'bg-gray-200 cursor-not-allowed'
+                                : 'bg-white cursor-pointer'
                             } transition-colors`}
-                            onClick={() => isAvailable && openBookingDialog(slotData)}
+                            onClick={() => {
+                              if (isDisabled) return
+                              if (isAvailable && !hasActiveReservation) {
+                                openBookingDialog(slotData)
+                              } else if (isOwnReservation) {
+                                openDetailsDialog(slotData)
+                              }
+                            }}
                           >
                             <div className="h-12 flex items-center justify-center">
                               {isReserved && (
                                 <div className="text-white text-xs font-medium text-center px-1">
-                                  Réservé
+                                  {isOwnReservation ? 'Ma Réservation' : 'Réservé'}
                                 </div>
                               )}
                               {isUnavailable && (
                                 <div className="w-full h-full border-2 border-dashed border-red-300 rounded"></div>
                               )}
                               {isAvailable && (
-                                <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center hover:bg-blue-100 transition-colors cursor-pointer">
-                                  <Plus className="h-5 w-5 text-blue-600" />
+                                <div className={`flex flex-col items-center justify-center ${isDisabled ? 'opacity-50' : 'hover:bg-blue-50'} transition-colors rounded px-2 py-1`}>
+                                  <Plus className={`h-4 w-4 ${isDisabled ? 'text-gray-400' : 'text-blue-600'}`} />
+                                  <span className={`text-xs font-medium ${isDisabled ? 'text-gray-400' : 'text-blue-600'}`}>Réserver</span>
                                 </div>
                               )}
                             </div>
@@ -725,6 +813,13 @@ export function ReservationTimeline({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Reservation Details Dialog */}
+      <ReservationDetailsDialog
+        reservation={selectedReservation}
+        open={isDetailsDialogOpen}
+        onClose={closeDetailsDialog}
+      />
 
       {/* Legend */}
       <div className="flex items-center justify-center gap-6 text-sm">

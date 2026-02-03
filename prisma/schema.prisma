@@ -11,6 +11,7 @@ generator client {
 datasource db {
   provider = "mysql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -39,22 +40,23 @@ enum UserRole {
 }
 
 model Court {
-  id            String         @id @default(cuid())
-  name          String
-  nameFr        String?
-  description   String?
-  type          CourtType      @default(HARD)
-  isAvailable   Boolean        @default(true)
-  surface       String?
-  lighting      Boolean        @default(false)
-  openHourStart String?        // HH:MM format
-  openHourEnd   String?        // HH:MM format
-  sportTypeId   String?
-  sportType     SportType?     @relation(fields: [sportTypeId], references: [id], onDelete: SetNull)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  reservations  Reservation[]
-  pricingRules  CourtPricing[]
+  id                String         @id @default(cuid())
+  name              String
+  nameFr            String?
+  description       String?
+  type              CourtType      @default(HARD)
+  isAvailable       Boolean        @default(true)
+  surface           String?
+  lighting          Boolean        @default(false)
+  openHourStart     String?        // HH:MM format
+  openHourEnd       String?        // HH:MM format
+  timeSlotDuration  Int            @default(60)  // Duration in minutes (60 or 90)
+  sportTypeId       String?
+  sportType         SportType?     @relation(fields: [sportTypeId], references: [id], onDelete: SetNull)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  reservations      Reservation[]
+  pricingRules      CourtPricing[]
   availabilitySlots CourtAvailability[]
 }
 

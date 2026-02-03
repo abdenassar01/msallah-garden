@@ -81,9 +81,7 @@ async function fetchSiteConfig(keys?: string): Promise<SiteConfig> {
 
 async function fetchGalleryImages(limit?: number): Promise<GalleryResponse> {
   const params = limit ? `?limit=${limit}` : ''
-  const response = await fetch(`/api/gallery${params}`)
-  if (!response.ok) throw new Error('Failed to fetch gallery images')
-  return response.json()
+  return api.get<GalleryResponse>(`/api/gallery${params}`)
 }
 
 export default function Home() {
@@ -517,7 +515,7 @@ export default function Home() {
                   }`}
                 >
                   <img
-                    src={img.imagePath}
+                    src={img.imageUrl || img.imagePath}
                     alt={img.title}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useSession, signOut } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { LogOut, User, Menu, X } from 'lucide-react'
 import { useState } from 'react'
 
@@ -36,6 +37,7 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-4">
+          <ThemeToggle />
           {/* Mobile menu button */}
           <button
             className="md:hidden"

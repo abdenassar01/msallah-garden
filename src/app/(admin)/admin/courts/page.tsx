@@ -91,6 +91,7 @@ export default function AdminCourtsPage() {
     isAvailable: true,
     openHourStart: '',
     openHourEnd: '',
+    timeSlotDuration: 60,
     sportTypeId: '',
   })
 
@@ -115,6 +116,7 @@ export default function AdminCourtsPage() {
         openHourStart: data.formData.openHourStart || null,
         openHourEnd: data.formData.openHourEnd || null,
         sportTypeId: data.formData.sportTypeId || null,
+        timeSlotDuration: data.formData.timeSlotDuration || 60,
       }
       if (data.court) {
         return updateCourt(data.court.id, payload)
@@ -167,6 +169,7 @@ export default function AdminCourtsPage() {
       isAvailable: true,
       openHourStart: '',
       openHourEnd: '',
+      timeSlotDuration: 60,
       sportTypeId: '',
     })
     setIsDialogOpen(true)
@@ -184,6 +187,7 @@ export default function AdminCourtsPage() {
       isAvailable: court.isAvailable,
       openHourStart: court.openHourStart || '',
       openHourEnd: court.openHourEnd || '',
+      timeSlotDuration: court.timeSlotDuration || 60,
       sportTypeId: court.sportTypeId || '',
     })
     setIsDialogOpen(true)
@@ -527,6 +531,22 @@ export default function AdminCourtsPage() {
                 <Label htmlFor="isAvailable" className="cursor-pointer">
                   Disponible à la réservation
                 </Label>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="timeSlotDuration">Durée des Créneaux</Label>
+                <select
+                  id="timeSlotDuration"
+                  value={formData.timeSlotDuration}
+                  onChange={(e) => setFormData({ ...formData, timeSlotDuration: parseInt(e.target.value) })}
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                >
+                  <option value="60">60 minutes (1h)</option>
+                  <option value="90">90 minutes (1h30)</option>
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  Durée de chaque créneau de réservation pour ce terrain
+                </p>
               </div>
             </div>
           </div>

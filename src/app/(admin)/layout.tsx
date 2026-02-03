@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react'
 import { signOut } from 'next-auth/react'
 import { usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { cn } from '@/lib/utils'
 import {
   LayoutDashboard,
@@ -82,6 +83,7 @@ export default function AdminLayout({
             </div>
           </div>
           <div className="flex items-center gap-4">
+            <ThemeToggle />
             <span className="hidden sm:inline text-sm text-muted-foreground">
               {session?.user.name}
             </span>

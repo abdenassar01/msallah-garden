@@ -5,6 +5,7 @@ import { X, Filter, Image as ImageIcon, Sparkles } from 'lucide-react'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { useQuery } from '@tanstack/react-query'
+import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 interface GalleryImage {
@@ -45,20 +46,14 @@ export default function GalleryPage() {
   // Fetch all images for hero background
   const { data: allImages } = useQuery<GalleryResponse>({
     queryKey: ['gallery', 'all'],
-    queryFn: async () => {
-      const res = await fetch('/api/gallery?limit=1')
-      if (!res.ok) throw new Error('Failed to fetch gallery images')
-      return res.json()
-    }
+    queryFn: () => api.get<GalleryResponse>('/api/gallery?limit=1'),
   })
 
   const { data, isLoading, error } = useQuery<GalleryResponse>({
     queryKey: ['gallery', selectedCategory],
     queryFn: async () => {
       const params = selectedCategory === 'all' ? '' : `?category=${selectedCategory}`
-      const res = await fetch(`/api/gallery${params}`)
-      if (!res.ok) throw new Error('Failed to fetch gallery images')
-      return res.json()
+      return api.get<GalleryResponse>(`/api/gallery${params}`)
     }
   })
 
