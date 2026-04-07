@@ -101,11 +101,6 @@ export async function GET(
     }> = {}
 
     const slotDuration = court.timeSlotDuration || 60
-    const openStart = court.openHourStart || '08:00'
-    const openEnd = court.openHourEnd || '20:00'
-
-    const [startHour, startMin] = openStart.split(':').map(Number)
-    const [endHour, endMin] = openEnd.split(':').map(Number)
 
     // Process each day of the week
     for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
@@ -114,9 +109,6 @@ export async function GET(
 
       const dateStr = currentDate.toISOString().split('T')[0]
       const dayOfWeek = currentDate.getDay()
-
-      let currentMinutes = startHour * 60 + startMin
-      const endMinutes = endHour * 60 + endMin
 
       const slots: Array<{
         startTime: string
@@ -147,91 +139,109 @@ export async function GET(
       // Get availability slots for this day
       const dayAvailabilitySlots = availabilitySlots.filter(as => as.dayOfWeek === dayOfWeek)
 
-      // Generate all slots for this day
-      while (currentMinutes + slotDuration <= endMinutes) {
-        const slotStartMinutes = currentMinutes
-        const slotEndMinutes = currentMinutes + slotDuration
+      // Generate slots based on pricing rules instead of court opening hours
+      // Sort pricing rules by start time to process in order
+      const sortedPricingRules = dayPricingRules.sort((a, b) =>
+        timeToMinutes(a.timeSlotStart) - timeToMinutes(b.timeSlotStart)
+      )
 
-        const slotStart = `${String(Math.floor(slotStartMinutes / 60)).padStart(2, '0')}:${String(slotStartMinutes % 60).padStart(2, '0')}`
-        const slotEnd = `${String(Math.floor(slotEndMinutes / 60)).padStart(2, '0')}:${String(slotEndMinutes % 60).padStart(2, '0')}`
+      // Generate slots for each pricing rule
+      for (const pricingRule of sortedPricingRules) {
+        const ruleStartMinutes = timeToMinutes(pricingRule.timeSlotStart)
+        const ruleEndMinutes = timeToMinutes(pricingRule.timeSlotEnd)
 
-        // Check if slot is explicitly blocked in availability slots
+        // Check if this entire pricing slot is blocked by availability
         const matchingAvailabilitySlot = dayAvailabilitySlots.find((slot) => {
           const slotStartMinutes = timeToMinutes(slot.timeSlotStart)
           const slotEndMinutes = timeToMinutes(slot.timeSlotEnd)
-          return slotStartMinutes >= slotStartMinutes && slotEndMinutes <= slotEndMinutes
+          // Check if the pricing slot overlaps with or is within an availability slot
+          return ruleStartMinutes >= slotStartMinutes && ruleEndMinutes <= slotEndMinutes
         })
 
-        // If there's a matching slot and it's marked as unavailable, mark as unavailable
+        // If there's a matching slot and it's marked as unavailable, mark entire range as unavailable
         if (matchingAvailabilitySlot && !matchingAvailabilitySlot.isAvailable) {
+          // Still add the slot as unavailable so users see it exists but is not bookable
           slots.push({
-            startTime: slotStart,
-            endTime: slotEnd,
+            startTime: pricingRule.timeSlotStart,
+            endTime: pricingRule.timeSlotEnd,
             status: 'UNAVAILABLE',
+            pricing: {
+              memberPrice: Number(pricingRule.memberPrice),
+              nonMemberPrice: Number(pricingRule.nonMemberPrice),
+            },
           })
-          currentMinutes += slotDuration
           continue
         }
 
-        // Check for overlapping reservations
-        const hasReservation = dayReservations.some((reservation) => {
-          const resStartMinutes = timeToMinutes(reservation.startTime)
-          const resEndMinutes = timeToMinutes(reservation.endTime)
-          return slotEndMinutes > resStartMinutes && slotStartMinutes < resEndMinutes
-        })
+        // Generate individual time slots within this pricing rule range
+        let currentMinutes = ruleStartMinutes
+        while (currentMinutes + slotDuration <= ruleEndMinutes) {
+          const slotStartMinutes = currentMinutes
+          const slotEndMinutes = currentMinutes + slotDuration
 
-        // Find pricing for this slot
-        let memberPrice = null
-        let nonMemberPrice = null
+          const slotStart = `${String(Math.floor(slotStartMinutes / 60)).padStart(2, '0')}:${String(slotStartMinutes % 60).padStart(2, '0')}`
+          const slotEnd = `${String(Math.floor(slotEndMinutes / 60)).padStart(2, '0')}:${String(slotEndMinutes % 60).padStart(2, '0')}`
 
-        const matchingPricing = dayPricingRules.find((rule) => {
-          const ruleStartMinutes = timeToMinutes(rule.timeSlotStart)
-          const ruleEndMinutes = timeToMinutes(rule.timeSlotEnd)
-          return slotStartMinutes >= ruleStartMinutes && slotEndMinutes <= ruleEndMinutes
-        })
-
-        if (matchingPricing) {
-          memberPrice = Number(matchingPricing.memberPrice)
-          nonMemberPrice = Number(matchingPricing.nonMemberPrice)
-        }
-
-        if (hasReservation) {
-          // Find the reservation for this slot to get user info
-          const reservation = dayReservations.find((res) => {
-            const resStartMinutes = timeToMinutes(res.startTime)
-            const resEndMinutes = timeToMinutes(res.endTime)
+          // Check for overlapping reservations
+          const hasReservation = dayReservations.some((reservation) => {
+            const resStartMinutes = timeToMinutes(reservation.startTime)
+            const resEndMinutes = timeToMinutes(reservation.endTime)
             return slotEndMinutes > resStartMinutes && slotStartMinutes < resEndMinutes
           })
 
-          slots.push({
-            startTime: slotStart,
-            endTime: slotEnd,
-            status: 'RESERVED',
-            pricing: {
-              memberPrice,
-              nonMemberPrice,
-            },
-            reservation: reservation ? {
-              id: reservation.id,
-              user: {
-                id: reservation.user.id,
-                name: reservation.user.name,
-              },
-            } : undefined,
+          // Check if this specific slot is blocked
+          const slotBlocked = dayAvailabilitySlots.some((slot) => {
+            const slotStartMinutes = timeToMinutes(slot.timeSlotStart)
+            const slotEndMinutes = timeToMinutes(slot.timeSlotEnd)
+            return !slot.isAvailable &&
+              slotStartMinutes >= slotStartMinutes &&
+              slotEndMinutes <= slotEndMinutes
           })
-        } else {
-          slots.push({
-            startTime: slotStart,
-            endTime: slotEnd,
-            status: 'AVAILABLE',
-            pricing: {
-              memberPrice,
-              nonMemberPrice,
-            },
-          })
-        }
 
-        currentMinutes += slotDuration
+          if (hasReservation) {
+            // Find the reservation for this slot to get user info
+            const reservation = dayReservations.find((res) => {
+              const resStartMinutes = timeToMinutes(res.startTime)
+              const resEndMinutes = timeToMinutes(res.endTime)
+              return slotEndMinutes > resStartMinutes && slotStartMinutes < resEndMinutes
+            })
+
+            slots.push({
+              startTime: slotStart,
+              endTime: slotEnd,
+              status: 'RESERVED',
+              pricing: {
+                memberPrice: Number(pricingRule.memberPrice),
+                nonMemberPrice: Number(pricingRule.nonMemberPrice),
+              },
+              reservation: reservation ? {
+                id: reservation.id,
+                user: {
+                  id: reservation.user.id,
+                  name: reservation.user.name,
+                },
+              } : undefined,
+            })
+          } else if (slotBlocked) {
+            slots.push({
+              startTime: slotStart,
+              endTime: slotEnd,
+              status: 'UNAVAILABLE',
+            })
+          } else {
+            slots.push({
+              startTime: slotStart,
+              endTime: slotEnd,
+              status: 'AVAILABLE',
+              pricing: {
+                memberPrice: Number(pricingRule.memberPrice),
+                nonMemberPrice: Number(pricingRule.nonMemberPrice),
+              },
+            })
+          }
+
+          currentMinutes += slotDuration
+        }
       }
 
       weeklyData[dateStr] = { slots }

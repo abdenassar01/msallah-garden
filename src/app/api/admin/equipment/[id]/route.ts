@@ -51,15 +51,49 @@ export async function PUT(
     }
 
     const { id } = await params
-    const body = await req.json()
+
+    // Parse FormData from request
+    const formData = await req.formData()
+
+    // Extract fields from FormData
+    const name = formData.get('name') as string
+    const description = formData.get('description') as string | null
+    const category = formData.get('category') as string
+    const totalQuantity = Number(formData.get('totalQuantity') as string)
+    const memberPrice = Number(formData.get('memberPrice') as string)
+    const nonMemberPrice = Number(formData.get('nonMemberPrice') as string)
+    const availableQuantity = formData.get('availableQuantity') ? Number(formData.get('availableQuantity')) : null
+    const imageUrl = formData.get('imageUrl') as string | null
 
     // Validate with Zod
-    const validatedData = equipmentSchema.parse(body)
+    const validatedData = equipmentSchema.parse({
+      name,
+      description,
+      category,
+      totalQuantity,
+      memberPrice,
+      nonMemberPrice,
+    })
+
+    // Build update data object
+    const updateData: any = {
+      ...validatedData,
+    }
+
+    // Only update availableQuantity if explicitly provided
+    if (availableQuantity !== null) {
+      updateData.availableQuantity = availableQuantity
+    }
+
+    // Update imageUrl if provided
+    if (imageUrl !== null) {
+      updateData.imageUrl = imageUrl
+    }
 
     // Update equipment
     const equipment = await prisma.equipment.update({
       where: { id },
-      data: validatedData,
+      data: updateData,
     })
 
     return NextResponse.json(equipment)

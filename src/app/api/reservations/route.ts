@@ -196,7 +196,7 @@ export async function POST(req: NextRequest) {
     totalPrice = Number(totalPrice) + equipmentTotal + coachPrice
 
     // Check if user has sufficient balance
-    if (user.balance.lt(totalPrice)) {
+    if (Number(user.balance) < totalPrice) {
       return NextResponse.json(
         {
           error: 'Insufficient balance',

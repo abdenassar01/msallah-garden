@@ -164,9 +164,9 @@ export function ReservationCalendar({
       return
     }
 
-    const price = isMember
+    const price = Number(isMember
       ? selectedCourt.pricing.memberPrice
-      : selectedCourt.pricing.nonMemberPrice
+      : selectedCourt.pricing.nonMemberPrice)
 
     if (!price) {
       toast.error('Pricing not available for this time slot')

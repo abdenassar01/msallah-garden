@@ -36,9 +36,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    if (user.balance < plan.price) {
+    const userBalance = Number(user.balance)
+    const planPrice = Number(plan.price)
+
+    if (userBalance < planPrice) {
       return NextResponse.json(
-        { error: `Insufficient balance. Required: ${plan.price}, Your balance: ${user.balance}` },
+        { error: `Insufficient balance. Required: ${planPrice}, Your balance: ${userBalance}` },
         { status: 400 }
       )
     }
@@ -82,7 +85,7 @@ export async function POST(req: NextRequest) {
       await tx.user.update({
         where: { id: session.user.id },
         data: {
-          balance: { decrement: plan.price },
+          balance: { decrement: planPrice },
         },
       })
 
@@ -91,7 +94,7 @@ export async function POST(req: NextRequest) {
         data: {
           userId: session.user.id,
           type: 'TOP_UP', // Using TOP_UP as subscription payment
-          amount: plan.price,
+          amount: planPrice,
           status: 'COMPLETED',
           description: `Subscription: ${plan.name}`,
         },

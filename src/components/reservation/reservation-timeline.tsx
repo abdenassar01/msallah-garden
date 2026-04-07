@@ -231,15 +231,6 @@ export function ReservationTimeline({
   const activeReservations = activeReservationsData?.reservations || []
   const hasActiveReservation = activeReservations.length > 0
 
-  // Generate time slots dynamically based on court's opening hours and duration
-  const timeSlots = useMemo(() => {
-    return generateTimeSlots(
-      selectedCourt?.openHourStart,
-      selectedCourt?.openHourEnd,
-      selectedCourt?.timeSlotDuration || 60
-    )
-  }, [selectedCourt])
-
   // Fetch weekly availability with React Query
   const startDate = format(weekStart, 'yyyy-MM-dd')
   const { data: weeklyAvailability } = useQuery({
@@ -247,6 +238,41 @@ export function ReservationTimeline({
     queryFn: () => fetchCourtWeeklyAvailability(selectedCourt!.id, startDate),
     enabled: !!selectedCourt,
   })
+
+  // Process weekly availability into timeline data and extract unique time slots
+  const timeSlots = useMemo(() => {
+    if (!weeklyAvailability) {
+      // Fallback to court's opening hours if no data yet
+      return generateTimeSlots(
+        selectedCourt?.openHourStart,
+        selectedCourt?.openHourEnd,
+        selectedCourt?.timeSlotDuration || 60
+      )
+    }
+
+    // Extract unique slot times from the API data
+    const uniqueSlots = new Map<string, TimeSlot>()
+
+    Object.entries(weeklyAvailability.weeklyData).forEach(([dateStr, dayData]) => {
+      dayData.slots.forEach((slot) => {
+        const key = slot.startTime
+        if (!uniqueSlots.has(key)) {
+          // Create a label like "8h00-9h00"
+          const [startHour, startMin] = slot.startTime.split(':').map(Number)
+          const [endHour, endMin] = slot.endTime.split(':').map(Number)
+          const label = `${startHour}h${String(startMin).padStart(2, '0')}-${endHour}h${String(endMin).padStart(2, '0')}`
+          uniqueSlots.set(key, { start: slot.startTime, end: slot.endTime, label })
+        }
+      })
+    })
+
+    // Convert to array and sort by start time
+    return Array.from(uniqueSlots.values()).sort((a, b) => {
+      const [aHour, aMin] = a.start.split(':').map(Number)
+      const [bHour, bMin] = b.start.split(':').map(Number)
+      return (aHour * 60 + aMin) - (bHour * 60 + bMin)
+    })
+  }, [weeklyAvailability, selectedCourt])
 
   // Process weekly availability into timeline data
   useEffect(() => {

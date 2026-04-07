@@ -38,16 +38,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
     }
 
-    const body = await req.json()
+    // Parse FormData from request
+    const formData = await req.formData()
+
+    // Extract fields from FormData
+    const name = formData.get('name') as string
+    const description = formData.get('description') as string | null
+    const category = formData.get('category') as string
+    const totalQuantity = Number(formData.get('totalQuantity') as string)
+    const memberPrice = Number(formData.get('memberPrice') as string)
+    const nonMemberPrice = Number(formData.get('nonMemberPrice') as string)
+    const imageUrl = formData.get('imageUrl') as string | null
 
     // Validate with Zod
-    const validatedData = equipmentSchema.parse(body)
+    const validatedData = equipmentSchema.parse({
+      name,
+      description,
+      category,
+      totalQuantity,
+      memberPrice,
+      nonMemberPrice,
+    })
 
     // Create equipment
     const equipment = await prisma.equipment.create({
       data: {
         ...validatedData,
         availableQuantity: validatedData.totalQuantity,
+        imageUrl: imageUrl || null,
       },
     })
 

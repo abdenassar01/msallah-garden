@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 const balanceAdjustmentSchema = z.object({
   amount: z.number(),
-  reason: z.string().min(1).optional(),
+  reason: z.string().min(1).optional().or(z.literal('')),
 })
 
 export async function POST(
